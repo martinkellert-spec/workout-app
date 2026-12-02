@@ -64,6 +64,8 @@ export function normalizePlan(raw) {
     })) : [],
     tests: t && Array.isArray(t.items) && t.items.length ? {
       everyWeeks: Number(t.everyWeeks) || 6,
+      warmup: t.warmup ? String(t.warmup) : '',
+      cooldown: t.cooldown ? String(t.cooldown) : '',
       items: t.items.map((x, i) => ({
         id: String(x.id || slug(x.name || `test-${i}`)),
         name: String(x.name || `Test ${i + 1}`),

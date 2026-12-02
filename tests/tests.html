@@ -227,6 +227,11 @@ t('Ablauf: Warm-up, Supersatz verschränkt, Pausen, Cool-down', () => {
   eq(f.find((x) => x.ex === 3).timed, true);
 });
 
+t('Test-Warm-up und Cool-down im Plan', () => {
+  const plan = L.normalizePlan({ tests: { everyWeeks: 8, warmup: '30 Jumping Jacks', cooldown: 'durch-und-durch', items: [{ name: 'X' }] }, days: [{ exercises: [{ name: 'A' }] }] });
+  eq([plan.tests.warmup, plan.tests.cooldown], ['30 Jumping Jacks', 'durch-und-durch']);
+});
+
 out.insertAdjacentHTML('afterbegin', `<h2 id="summary" class="${fail ? 'fail' : 'ok'}">${pass} bestanden, ${fail} fehlgeschlagen</h2>`);
 </script>
 </body>

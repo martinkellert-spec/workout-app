@@ -1,6 +1,6 @@
 {
  "name": "Finaler Trainingsplan – Strength, Hypertrophy & Athletic Flow",
- "version": 8,
+ "version": 9,
  "block": {
   "weeks": 8,
   "start": "2026-11-25"
@@ -52,7 +52,9 @@
      "10 · 10 · 10"
     ]
    }
-  ]
+  ],
+  "warmup": "30 Skipping Jumps, 30 Jumping Jacks, 20 Mountain Climbers, World's Greatest Stretch dynamisch – 20 Sek. je Seite, High Side Plank Hold – 10 Sek. je Seite, 10 Air Squats, 3 lockere Pull-ups, 5 lockere Push-ups, 5 lockere Burpees",
+  "cooldown": "durch-und-durch"
  },
  "cooldowns": [
   {

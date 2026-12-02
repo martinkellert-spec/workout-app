@@ -10,7 +10,7 @@ import {
 } from './logic.js';
 import { lineChart, barChart } from './charts.js';
 
-export const APP_VERSION = '4.0.1';
+export const APP_VERSION = '4.1.0';
 
 const $app = document.getElementById('app');
 const $tabbar = document.getElementById('tabbar');
@@ -268,6 +268,7 @@ function viewStart() {
   const ts = testStatus(S.plan, S.sessions);
   const testCard = ts?.due && !S.draft && !S.testDraft ? `<div class="hero"><div class="label">${ts.baseline ? 'Startpunkt festhalten' : `Alle ${S.plan.tests.everyWeeks} Wochen`}</div>
       <div class="day">Leistungstest fällig</div>
+      ${S.plan.tests.warmup || S.plan.tests.cooldown ? '<p class="muted small" style="margin:-4px 0 6px">Mit Warm-up und Cool-down · ca. 35–45 Min.</p>' : ''}
       <p class="muted small">${S.plan.tests.items.map((t) => esc(t.name)).join(' · ')}.
         ${(() => { const td = planDayFor(S.plan, Date.now()); const doneToday = S.sessions.some((x) => x.endedAt && sameDay(x.startedAt, Date.now()));
     return td && !doneToday ? `Ersetzt das heutige Training (${esc(td.focus || td.name)}) und zählt für die perfekte Woche.` : 'Am besten ausgeruht und statt einer normalen Einheit – zählt für die perfekte Woche.'; })()}</p>
@@ -382,12 +383,14 @@ function viewTrainLegacy() {
 function tick() {
   const d = S.draft;
   const el = document.getElementById('elapsed');
+  if (el && !d && S.testDraft) { const m = Math.floor((Date.now() - S.testDraft.startedAt) / 60000); el.textContent = `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; }
   if (el && d) {
     const m = Math.floor((Date.now() - d.startedAt) / 60000);
     el.textContent = `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
   }
   cooldownTick();
   flowTick();
+  testTick();
   const w = document.getElementById('watch');
   if (w && S.testDraft?.watch?.running) w.textContent = fmtTime(watchSeconds(S.testDraft));
   const cdEl = document.getElementById('cd');
@@ -922,8 +925,8 @@ function phaseBar(d) {
   return `<div class="phbar" style="grid-template-columns:${ph.map((p) => `${Math.max(p.n, 3)}fr`).join(' ')}">${ph.map((p) => `<i><b style="width:${(p.pct * 100).toFixed(1)}%"></b></i>`).join('')}</div>`;
 }
 
-function timerBlock(d, s, total) {
-  const t = d.flow.timer;
+function timerBlock(d, s, total, timer) {
+  const t = timer !== undefined ? timer : d.flow.timer;
   if (t?.mode === 'prep') {
     return `<div class="flring prep"><div class="flc"><div class="num flbig" id="fltime">${timerLeft(t)}</div><div class="flsub">Bereit machen</div></div></div>`;
   }
@@ -1124,7 +1127,90 @@ function testsOverview() {
 }
 
 function newTestDraft() {
-  return { id: `test-${Date.now()}`, startedAt: Date.now(), idx: 0, results: S.plan.tests.items.map((t) => ({ id: t.id, name: t.name, type: t.type, value: null })), watch: null };
+  const T = S.plan.tests;
+  const pre = buildFlow({ warmup: T.warmup || '' }).filter((x) => x.type === 'warm');
+  const cd = T.cooldown ? cdById(T.cooldown) : null;
+  const post = cd ? expandCooldown(cd).steps.map((x) => ({ type: 'cool', name: x.name, sec: x.sec, hint: x.hint || '' })) : [];
+  return { id: `test-${Date.now()}`, startedAt: Date.now(), idx: 0, results: T.items.map((t) => ({ id: t.id, name: t.name, type: t.type, value: null })), watch: null,
+    phase: pre.length ? 'warm' : 'tests', pre, post, pi: 0, timer: null, cooldownName: cd?.name || '' };
+}
+
+// ---- Warm-up / Cool-down im Leistungstest (gleiche Bausteine wie im Workout) ----
+const tSteps = (d) => (d.phase === 'warm' ? d.pre : d.post);
+function testPhaseBar(d) {
+  const nT = S.plan.tests.items.length;
+  const parts = [
+    { n: d.pre?.length || 0, pct: d.phase === 'warm' ? d.pi / d.pre.length : 1 },
+    { n: nT, pct: d.phase === 'warm' ? 0 : d.phase === 'tests' ? d.idx / nT : 1 },
+    { n: d.post?.length || 0, pct: d.phase === 'cool' ? d.pi / d.post.length : 0 },
+  ].filter((p) => p.n);
+  return `<div class="phbar" style="grid-template-columns:${parts.map((p) => `${Math.max(p.n, 3)}fr`).join(' ')}">${parts.map((p) => `<i><b style="width:${(p.pct * 100).toFixed(1)}%"></b></i>`).join('')}</div>`;
+}
+function testGo(phase, pi, { auto = false } = {}) {
+  const d = S.testDraft;
+  d.phase = phase; d.pi = pi; d.timer = null;
+  const st = phase === 'warm' || phase === 'cool' ? tSteps(d)[pi] : null;
+  if (auto && st?.sec) d.timer = { mode: 'prep', endsAt: Date.now() + PREP_SEC * 1000 };
+  saveTestDraft(); render(); window.scrollTo(0, 0);
+}
+function testStepNext() {
+  const d = S.testDraft, list = tSteps(d), cur = list[d.pi], nxt = list[d.pi + 1];
+  if (nxt) return testGo(d.phase, d.pi + 1, { auto: !!(cur?.sec && nxt.sec) });
+  if (d.phase === 'warm') { d.idx = 0; return testGo('tests', 0); }
+  testFinish();
+}
+function viewTestStep(d) {
+  const list = tSteps(d), st = list[d.pi], t = d.timer, nxt = list[d.pi + 1];
+  const nextTxt = nxt ? `Danach: ${nxt.name}${nxt.side ? ` ${nxt.side}` : ''}` : d.phase === 'warm' ? `Danach: ${S.plan.tests.items[0].name}` : 'Danach: Abschluss';
+  const main = st.sec && !t ? '<button class="btn pill primary" data-a="tStart">Start</button>'
+    : st.sec && t?.mode === 'paused' ? '<button class="btn pill primary" data-a="tResume">Weiter</button>'
+      : st.sec ? '<button class="btn pill primary" data-a="tPause">Pause</button>'
+        : '<button class="btn pill primary" data-a="tNext">Weiter</button>';
+  const left = st.sec && t ? '<button class="btn pill glass" data-a="tNext">Überspringen</button>'
+    : d.pi > 0 || d.phase === 'cool' ? '<button class="btn pill glass" data-a="tBack">Zurück</button>' : '';
+  return `<div class="tbar"><button class="iconbtn" data-a="testMenu" aria-label="Menü">${ICON_X}</button><span class="crumb">Leistungstest</span><span class="time" id="elapsed"></span></div>
+    ${testPhaseBar(d)}
+    <div class="flbody"><div class="eyebrow">${d.phase === 'warm' ? 'Warm-up' : `Cool-down · ${esc(d.cooldownName)}`} · ${d.pi + 1} von ${list.length}</div>
+      <div class="fltitle">${esc(st.name)}${st.side ? `<span class="flside"> ${st.side}</span>` : ''}</div>
+      ${st.sec ? timerBlock(d, st, st.sec, t) : st.reps ? `<div class="num flhuge">${st.reps}</div><div class="flunit">Wiederholungen${st.perSide ? ' je Seite' : ''}</div>` : '<div class="flunit" style="margin-top:28px">Locker durchführen</div>'}
+      ${st.hint ? `<p class="muted small fltext">${esc(st.hint)}</p>` : ''}</div>
+    <div class="cta flcta"><div class="flnextline">${esc(nextTxt)}</div><div class="cta2 ${left ? '' : 'one'}" style="position:static;margin:0 auto;max-width:520px">${left}${main}</div></div>`;
+}
+let lastTestPrep = null;
+function testTick() {
+  const d = S.testDraft;
+  if (!d || !location.hash.startsWith('#/test') || !(d.phase === 'warm' || d.phase === 'cool')) return;
+  const t = d.timer, st = tSteps(d)[d.pi];
+  if (!t || t.mode === 'paused' || !st) return;
+  const left = timerLeft(t);
+  const el = document.getElementById('fltime');
+  if (el) el.textContent = t.mode === 'prep' ? String(left) : fmtTime(left);
+  const ring = document.getElementById('flring');
+  if (ring && t.mode === 'run') ring.innerHTML = bigRing(st.sec ? 1 - left / st.sec : 0);
+  if (t.mode === 'prep') {
+    if (left !== lastTestPrep && left > 0) { lastTestPrep = left; tone(660, 0.08); }
+    if (left <= 0) { lastTestPrep = null; tone(1320, 0.25); d.timer = { mode: 'run', endsAt: Date.now() + st.sec * 1000 }; saveTestDraft(); render(); }
+    return;
+  }
+  if (left > 0) return;
+  d.timer = null; saveTestDraft(); beep(); testStepNext();
+}
+
+function testFinish() {
+  const d = S.testDraft;
+  saveTestDraft();
+  const bg = sheet(`<h3>Test abschließen</h3>${rpePicker(d.rpe)}<textarea id="tnote" placeholder="Notiz (optional)">${esc(d.note || '')}</textarea>
+    <button class="btn primary big" data-s="save">Speichern</button>`, {
+    save: async () => {
+      const x = { id: d.id, kind: 'test', startedAt: d.startedAt, endedAt: Date.now(), planName: S.plan.name, dayId: 'test', dayName: 'Leistungstest',
+        rpe: d.rpe || null, note: bg.querySelector('#tnote').value.trim(), results: d.results.map(({ id, name, type, value }) => ({ id, name, type, value })), exercises: [],
+        cooldown: d.post?.length ? { id: S.plan.tests.cooldown, name: d.cooldownName, completed: d.phase === 'cool' } : null };
+      await db.putSession(x); await db.delMeta('testDraft');
+      S.sessions.push(x); S.testDraft = null; keepAwake(false); closeSheet();
+      toast('Test gespeichert'); S.histTab = 'tests'; go('#/history'); backupSoon();
+    },
+  });
+  bg.querySelectorAll('[data-a="rpe"]').forEach((b) => b.addEventListener('click', () => actions.rpe(b)));
 }
 const saveTestDraft = () => db.setMeta('testDraft', S.testDraft);
 
@@ -1149,6 +1235,7 @@ function readTestInput() {
 function viewTest() {
   const T = S.plan?.tests, d = S.testDraft;
   if (!T || !d) return '<div class="empty">Kein Test aktiv.</div>';
+  if ((d.phase === 'warm' && d.pre?.length) || (d.phase === 'cool' && d.post?.length)) return viewTestStep(d);
   const t = T.items[d.idx], r = d.results[d.idx];
   const prev = testHistory(S.sessions, t.id)[0];
   const last = d.idx === T.items.length - 1;
@@ -1164,13 +1251,14 @@ function viewTest() {
     : `<button class="btn primary pill" data-a="cdStart">${d.cd?.done ? 'Nochmal starten' : `${t.seconds} Sekunden starten`}</button>`}</div>
         <div class="muted small" style="margin-top:10px">${d.cd?.done ? 'Zeit vorbei – trag deine Wiederholungen ein.' : 'Nach dem Signal die geschafften Wiederholungen eintragen.'}</div></div>` : ''}<div class="stepper"><button data-a="testMinus">−</button><div class="v"><input id="tv" inputmode="numeric" value="${r.value ?? ''}" placeholder="0"><small>Wiederholungen</small></div><button data-a="testPlus">+</button></div>`;
   return `<div class="tbar"><button class="iconbtn" data-a="testMenu" aria-label="Menü">${ICON_X}</button><span class="crumb">Leistungstest</span><span class="time">${d.idx + 1}/${T.items.length}</span></div>
+    ${d.pre ? testPhaseBar(d) : ''}
     <div class="xhead"><div><div class="eyebrow">Test ${d.idx + 1} von ${T.items.length}</div><div class="xtitle">${esc(t.name)}</div></div></div>
     <div class="memory"><div class="top"><div><div class="k">${prev ? `Letztes Ergebnis · ${dateLong(prev.date)}` : 'Erster Test'}</div><div class="v">${prev ? fmtTestValue(t, prev.value) : 'Das wird dein Startwert'}</div></div></div>
       ${t.hint ? `<div class="sugg">${esc(t.hint)}</div>` : ''}
       ${t.steps.length ? `<ol class="steps">${t.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}</div>
     <div style="margin-top:14px">${input}</div>
-    <div class="subnav"><button data-a="testPrev" ${d.idx === 0 ? 'disabled' : ''}>Zurück</button><button data-a="testSkip">Auslassen</button></div>
-    <div class="cta"><button class="btn primary big" data-a="testNext">${last ? 'Test abschließen' : 'Weiter'}</button></div>`;
+    <div class="subnav"><button data-a="testPrev" ${d.idx === 0 && !d.pre?.length ? 'disabled' : ''}>Zurück</button><button data-a="testSkip">Auslassen</button></div>
+    <div class="cta"><button class="btn primary big" data-a="testNext">${last ? (d.post?.length ? 'Weiter zum Cool-down' : 'Test abschließen') : 'Weiter'}</button></div>`;
 }
 
 function viewTestInfo(id) {
@@ -1477,6 +1565,11 @@ const actions = {
     if (!S.testDraft) { S.testDraft = newTestDraft(); saveTestDraft(); }
     unlockAudio(); keepAwake(true); go('#/test');
   },
+  tNext: () => { unlockAudio(); testStepNext(); },
+  tBack: () => { const d = S.testDraft; if (d.pi > 0) testGo(d.phase, d.pi - 1); else if (d.phase === 'cool') { d.idx = S.plan.tests.items.length - 1; testGo('tests', 0); } },
+  tStart: () => { unlockAudio(); S.testDraft.timer = { mode: 'prep', endsAt: Date.now() + PREP_SEC * 1000 }; saveTestDraft(); render(); },
+  tPause: () => { const t = S.testDraft.timer; if (!t) return; S.testDraft.timer = { mode: 'paused', left: timerLeft(t), was: t.mode }; saveTestDraft(); render(); },
+  tResume: () => { const t = S.testDraft.timer; S.testDraft.timer = { mode: t.was || 'run', endsAt: Date.now() + t.left * 1000 }; saveTestDraft(); render(); },
   testMinus: () => { const i = document.getElementById('tv'); i.value = Math.max(0, (parseInt(i.value, 10) || 0) - 1); readTestInput(); saveTestDraft(); },
   testPlus: () => { const i = document.getElementById('tv'); i.value = (parseInt(i.value, 10) || 0) + 1; readTestInput(); saveTestDraft(); },
   watchStart: () => { const d = S.testDraft; d.watch = { acc: d.watch?.acc || 0, since: Date.now(), running: true }; saveTestDraft(); render(); },
@@ -1491,7 +1584,9 @@ const actions = {
     } });
   },
   testPrev: () => {
-    const d = S.testDraft; readTestInput(); d.idx--; d.cd = null;
+    const d = S.testDraft; readTestInput();
+    if (d.idx === 0 && d.pre?.length) return testGo('warm', d.pre.length - 1);
+    d.idx--; d.cd = null;
     d.watch = d.results[d.idx].value && d.results[d.idx].type === 'time' ? { acc: d.results[d.idx].value * 1000, since: 0, running: false } : null;
     saveTestDraft(); render();
   },
@@ -1506,19 +1601,8 @@ const actions = {
       d.watch = d.results[d.idx].value && d.results[d.idx].type === 'time' ? { acc: d.results[d.idx].value * 1000, since: 0, running: false } : null;
       saveTestDraft(); render(); window.scrollTo(0, 0); return;
     }
-    saveTestDraft();
-    const bg = sheet(`<h3>Test abschließen</h3>${rpePicker(d.rpe)}<textarea id="tnote" placeholder="Notiz (optional)">${esc(d.note || '')}</textarea>
-      <button class="btn primary big" data-s="save">Speichern</button>`, {
-      save: async () => {
-        const x = { id: d.id, kind: 'test', startedAt: d.startedAt, endedAt: Date.now(), planName: S.plan.name, dayId: 'test', dayName: 'Leistungstest',
-          rpe: d.rpe || null, note: bg.querySelector('#tnote').value.trim(), results: d.results.map(({ id, name, type, value }) => ({ id, name, type, value })), exercises: [] };
-        await db.putSession(x); await db.delMeta('testDraft');
-        S.sessions.push(x); S.testDraft = null; keepAwake(false); closeSheet();
-        toast('Test gespeichert'); S.histTab = 'tests'; go('#/history'); backupSoon();
-      },
-    });
-    // RPE-Buttons im Sheet
-    bg.querySelectorAll('[data-a="rpe"]').forEach((b) => b.addEventListener('click', () => actions.rpe(b)));
+    if (d.post?.length) return testGo('cool', 0);
+    testFinish();
   },
   testMenu: () => sheet(`<h3>Leistungstest</h3>
     <button class="btn" data-s="pause">Pausieren (später weitermachen)</button>
