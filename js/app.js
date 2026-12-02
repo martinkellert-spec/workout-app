@@ -6,11 +6,11 @@ import {
   nextWeight, prevWeight, rirSummary, fmtRir, planDayFor, sameDay, testStatus, testHistory, testDelta,
   fmtTestValue, fmtTime, insights, weekProgress, estimateMinutes, blocks, parseWarmup,
   normalizeLibrary, applyEdits, alternativesFor, fromLibrary, expandCooldown, activityFor, blockStatus,
-  buildFlow, stepPhase,
+  buildFlow, stepPhase, testSequence, splitDeltas,
 } from './logic.js';
 import { lineChart, barChart } from './charts.js';
 
-export const APP_VERSION = '4.1.0';
+export const APP_VERSION = '4.2.0';
 
 const $app = document.getElementById('app');
 const $tabbar = document.getElementById('tabbar');
@@ -164,7 +164,8 @@ function weekStrip(sel) {
     const isSel = sel && sameDay(t, sel), isToday = sameDay(t, Date.now());
     const firstTs = Math.min(...S.sessions.filter((x) => x.endedAt).map((x) => dayStart(x.startedAt)), Infinity);
     const act = !planned && activityFor(S.plan, t);
-    const mk = isDone ? 'done' : planned ? (dayStart(t) < dayStart(Date.now()) ? (t < firstTs ? 'rest' : 'missed') : 'plan') : act ? 'act' : 'rest';
+    const testDay = !isDone && isTestDay(t);
+    const mk = isDone ? 'done' : testDay ? 'test' : planned ? (dayStart(t) < dayStart(Date.now()) ? (t < firstTs ? 'rest' : 'missed') : 'plan') : act ? 'act' : 'rest';
     return `<button class="wkd ${isSel ? 'sel' : ''} ${isToday ? 'today' : ''}" data-a="selDay" data-t="${t}">
       <span class="mk ${mk}">${isDone ? ICON_CHECK : ''}</span><span class="lb">${isSel ? `${d.getDate()}.${d.getMonth() + 1}.` : l}</span></button>`;
   }).join('')}</div>`;
@@ -207,6 +208,29 @@ function dayDetail(day, sel) {
 `;
 }
 
+/** Testtag: der geplante Mittwoch – oder, wenn überfällig, jeder weitere passende Wochentag ab heute */
+function isTestDay(sel) {
+  const ts = testStatus(S.plan, S.sessions);
+  if (!ts || ts.baseline || S.testSkip === dayStart(sel)) return false;
+  if (sameDay(sel, ts.dueAt)) return true;
+  const wd = S.plan.tests.weekday;
+  return ts.due && wd && dayStart(sel) >= dayStart(Date.now()) && ((new Date(sel).getDay() + 6) % 7) + 1 === wd && dayStart(sel) > dayStart(ts.dueAt) && dayStart(sel) - dayStart(Date.now()) < 7 * 864e5;
+}
+
+function testDayCard(sel) {
+  const T = S.plan.tests, day = planDayFor(S.plan, sel);
+  return `<div class="dayhead"><div class="eyebrow">${esc(relDay(sel))} · alle ${T.everyWeeks} Wochen</div>
+      <div class="dtitle">Leistungstest</div>
+      <div class="dsub">${day ? `Ersetzt heute ${esc(day.focus || day.name)}` : 'Statt einer normalen Einheit'}</div>
+      <div class="dmeta"><span>${ICON_CLOCK}≈ 60 Min.</span><span>${ICON_LIST}${T.items.length} Tests</span></div>
+      <div class="daybtns"><button class="btn pill primary" data-a="openTest">Test starten</button><button class="btn pill glass" data-a="skipTestDay" data-t="${sel}">Training</button></div></div>
+    <div class="card"><div class="tl"><div class="blk" style="border-left-color:transparent">
+      ${T.warmup ? '<div class="exl"><span class="nm">Ganzkörper-Warm-up</span><span class="vv">ca. 6 Min.</span></div>' : ''}
+      ${T.items.map((t) => `<div class="exl"><span class="nm">${esc(t.name)}</span><span class="vv">${t.seconds ? `${t.seconds} s MAX` : t.sequence ? t.sequence.rounds.join('-') : ''}</span></div>`).join('')}
+      ${T.cooldown && cdById(T.cooldown) ? `<div class="exl"><span class="nm">Cool-down · ${esc(cdById(T.cooldown).name)}</span><span class="vv">${cdMinutes(cdById(T.cooldown))} Min.</span></div>` : ''}
+    </div></div></div>`;
+}
+
 function dayCard(sel) {
   const thatDay = S.sessions.filter((x) => x.endedAt && sameDay(x.startedAt, sel));
   const label = relDay(sel);
@@ -217,6 +241,7 @@ function dayCard(sel) {
       ${x.kind === 'test' && planDayFor(S.plan, sel) ? `<div class="muted small" style="margin:-4px 0 10px">statt ${esc(planDayFor(S.plan, sel).focus || planDayFor(S.plan, sel).name)}</div>` : ''}
       <div class="donerow"><span>${fmtDuration(x.endedAt - x.startedAt)}</span>${x.kind === 'test' ? `<span>${((n) => `${n} ${n === 1 ? 'Test' : 'Tests'}`)((x.results || []).filter((r) => r.value != null).length)}</span>` : x.kind === 'activity' ? '' : `<span>${fmtNum(Math.round(volume(x)))} kg</span>`}${x.rpe ? `<span>RPE ${x.rpe}</span>` : ''}<span class="chev" style="margin-left:auto"></span></div></a>`).join('');
   }
+  if (!S.testDraft && isTestDay(sel)) return testDayCard(sel);
   const day = effectiveDay(planDayFor(S.plan, sel), sel);
   const act = !day && activityFor(S.plan, sel);
   if (act) {
@@ -241,7 +266,7 @@ function insightsBlock() {
     ${rv ? `<a class="card tap" href="#/review"><div class="row"><div class="grow"><div class="eyebrow">Wochenreview von Claude</div>
       <div class="small" style="margin-top:4px">${esc(rv.summary || '')}</div></div><span class="chev"></span></div></a>` : ''}
     ${items.length ? `<div class="list insights">${items.map((i) => `<div class="item"><span class="dot ${i.level}"></span><div class="small" style="flex:1">${esc(i.text)}</div></div>`).join('')}</div>` : ''}
-    ${ts && !ts.due ? `<div class="muted small" style="margin:4px 4px 0">Nächster Leistungstest in ${ts.weeksLeft} ${ts.weeksLeft === 1 ? 'Woche' : 'Wochen'}</div>` : ''}`;
+    ${ts && !ts.due ? `<div class="muted small" style="margin:4px 4px 0">Nächster Leistungstest: ${new Date(ts.dueAt).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' })}</div>` : ''}`;
 }
 
 function viewStart() {
@@ -266,7 +291,7 @@ function viewStart() {
       <button class="btn primary big" data-a="openTest">Weiter testen</button></div>`;
   } else main = dayCard(sel);
   const ts = testStatus(S.plan, S.sessions);
-  const testCard = ts?.due && !S.draft && !S.testDraft ? `<div class="hero"><div class="label">${ts.baseline ? 'Startpunkt festhalten' : `Alle ${S.plan.tests.everyWeeks} Wochen`}</div>
+  const testCard = ts?.due && !S.draft && !S.testDraft && !isTestDay(sel) && !isTestDay(Date.now()) ? `<div class="hero"><div class="label">${ts.baseline ? 'Startpunkt festhalten' : `Alle ${S.plan.tests.everyWeeks} Wochen`}</div>
       <div class="day">Leistungstest fällig</div>
       ${S.plan.tests.warmup || S.plan.tests.cooldown ? '<p class="muted small" style="margin:-4px 0 6px">Mit Warm-up und Cool-down · ca. 35–45 Min.</p>' : ''}
       <p class="muted small">${S.plan.tests.items.map((t) => esc(t.name)).join(' · ')}.
@@ -393,11 +418,21 @@ function tick() {
   testTick();
   const w = document.getElementById('watch');
   if (w && S.testDraft?.watch?.running) w.textContent = fmtTime(watchSeconds(S.testDraft));
-  const cdEl = document.getElementById('cd');
-  if (cdEl && S.testDraft?.cd?.running) {
-    const left = cdLeft(S.testDraft, S.plan.tests.items[S.testDraft.idx]);
-    cdEl.textContent = fmtTime(left);
-    if (left <= 0) { S.testDraft.cd = { done: true }; saveTestDraft(); beep(); render(); }
+  seqTick();
+  const c = S.testDraft?.cd;
+  if (c && location.hash.startsWith('#/test') && (c.mode === 'prep' || c.mode === 'run' || c.running)) {
+    const left = Math.max(0, Math.ceil((c.endsAt - Date.now()) / 1000));
+    const el = document.getElementById('fltime');
+    const t = S.plan.tests.items[S.testDraft.idx];
+    if (c.mode === 'prep') {
+      if (el) el.textContent = String(left);
+      if (left !== lastTestPrep && left > 0) { lastTestPrep = left; tone(660, 0.08); }
+      if (left <= 0) { lastTestPrep = null; tone(1320, 0.25); S.testDraft.cd = { mode: 'run', endsAt: Date.now() + t.seconds * 1000 }; saveTestDraft(); render(); }
+    } else {
+      if (el) el.textContent = fmtTime(left);
+      const ring = document.getElementById('flring'); if (ring) ring.innerHTML = bigRing(1 - left / t.seconds);
+      if (left <= 0) { S.testDraft.cd = { done: true }; saveTestDraft(); beep(); render(); }
+    }
   }
   const p = document.getElementById('panel');
   if (!p || !d) return;
@@ -1121,7 +1156,11 @@ function testsOverview() {
       <div class="row"><div class="grow"><div class="num" style="font-size:28px">${fmtTestValue(t, h[0]?.value)}</div>
         <div class="muted small">${h[0] ? `${dateLong(h[0].date)}${t.lowerIsBetter ? ' · weniger ist besser' : ''}` : 'Noch kein Ergebnis'}</div></div>
         ${dl ? `<span class="badge ${dl.better === true ? 'up' : dl.better === false ? 'down' : ''}">${esc(dl.text)}</span>` : ''}</div>
-      ${pts.length >= 2 ? `<div style="margin-top:12px">${lineChart(pts)}</div><div class="legend"><span><i></i>${t.type === 'time' ? 'Minuten' : 'Wiederholungen'}</span></div>` : ''}</div>`;
+      ${pts.length >= 2 ? `<div style="margin-top:12px">${lineChart(pts)}</div><div class="legend"><span><i></i>${t.type === 'time' ? 'Minuten' : 'Wiederholungen'}</span></div>` : ''}</div>
+      ${t.sequence ? (() => {
+    const runs = S.sessions.filter((y) => y.kind === 'test' && y.endedAt).sort((a, b) => b.startedAt - a.startedAt).map((y) => (y.results || []).find((z) => z.id === t.id)).filter((z) => z?.splits?.length);
+    return runs[0] ? `<div class="muted small" style="margin:10px 4px 6px;font-weight:600">Zwischenzeiten${runs[1] ? ' · gegenüber dem Test davor' : ''}</div>${splitList(runs[0].splits, runs[1]?.splits)}` : '';
+  })() : ''}`;
   }).join('')}
     ${!S.draft && !S.testDraft ? '<button class="btn" data-a="openTest">Test jetzt machen</button>' : ''}`;
 }
@@ -1196,6 +1235,82 @@ function testTick() {
   d.timer = null; saveTestDraft(); beep(); testStepNext();
 }
 
+// ---- Geführte Zeit-Tests (Aphrodite) mit Zwischenzeiten ----
+const seqElapsed = (q) => (q ? q.acc + (q.mode === 'run' ? (Date.now() - q.since) / 1000 : 0) : 0);
+
+function maxTimerHtml(d, t) {
+  const c = d.cd;
+  let timer = null;
+  if (c?.mode === 'prep' || c?.mode === 'run') timer = { mode: c.mode, endsAt: c.endsAt };
+  else if (c?.running) timer = { mode: 'run', endsAt: c.endsAt };
+  else if (c?.done) timer = { mode: 'run', endsAt: Date.now() };
+  const btn = timer && !c?.done ? '<button class="btn pill glass" data-a="cdStop">Abbrechen</button>'
+    : `<button class="btn primary pill" data-a="cdStart">${c?.done ? 'Nochmal starten' : `${t.seconds} Sekunden starten`}</button>`;
+  return `${timerBlock(d, null, t.seconds, timer)}
+    <div class="row" style="gap:8px;margin:6px 0 4px">${btn}</div>
+    <div class="muted small" style="text-align:center;margin-bottom:12px">${c?.done ? 'Zeit vorbei – trag deine Wiederholungen ein.' : '5 Sekunden Vorlauf, dann laufen die 100 Sekunden. Danach Wiederholungen eintragen.'}</div>`;
+}
+
+function seqStepsWithSplits(steps, marks) {
+  return steps.slice(0, marks.length).map((x, k) => ({ round: x.round, exercise: x.exercise, reps: x.reps, sec: Math.round(marks[k] - (k ? marks[k - 1] : 0)) }));
+}
+
+function lastSplits(testId) {
+  const prev = S.sessions.filter((s) => s.kind === 'test' && s.endedAt).sort((a, b) => b.startedAt - a.startedAt)
+    .map((s) => (s.results || []).find((r) => r.id === testId)).find((r) => r?.splits?.length);
+  return prev?.splits || null;
+}
+
+function splitList(splits, prev) {
+  const r = splitDeltas(splits, prev);
+  const dl = (v) => (v == null ? '' : `<span class="badge ${v < 0 ? 'up' : v > 0 ? 'down' : ''}" style="padding:2px 8px;font-size:11px">${v < 0 ? '−' : v > 0 ? '+' : '±'}${fmtTime(Math.abs(v))}</span>`);
+  return `<div class="list">${r.exercises.map((e) => `<div class="item"><b style="flex:1">${esc(e.exercise)} gesamt</b><span class="num">${fmtTime(e.sec)}</span>${dl(e.delta)}</div>`).join('')}</div>
+    <div class="list">${r.steps.map((x) => `<div class="item"><span class="muted small" style="width:28px">R${x.round}</span><span style="flex:1">${x.reps} ${esc(x.exercise)}</span><span class="num">${fmtTime(x.sec)}</span>${dl(x.delta)}</div>`).join('')}</div>`;
+}
+
+function seqTestHtml(d, t) {
+  const steps = testSequence(t), q = d.seq;
+  const prevSplits = lastSplits(t.id);
+  if (!q || q.mode === 'idle') {
+    const rounds = t.sequence.rounds;
+    return `<div class="card small"><b>Ablauf</b><div class="muted" style="margin-top:4px">${rounds.map((n, i) => `Runde ${i + 1}: ${t.sequence.exercises.map((e) => `${n} ${esc(e)}`).join(' · ')}`).join('<br>')}</div></div>
+      <button class="btn primary big" data-a="seqStart">Start</button>
+      <button class="textlink" data-a="testEdit">Zeit von Hand eintragen</button>`;
+  }
+  if (q.mode === 'prep') return timerBlock(d, null, 0, { mode: 'prep', endsAt: q.prepEnds });
+  if (q.mode === 'done') {
+    const splits = seqStepsWithSplits(steps, q.marks);
+    return `<div class="card watch"><div class="muted small">Gesamtzeit</div><div class="num watchtime">${fmtTime(Math.round(q.acc))}</div></div>
+      <h2>Zwischenzeiten${prevSplits ? ' · gegenüber letztem Test' : ''}</h2>${splitList(splits, prevSplits)}
+      <button class="btn ghost" data-a="seqReset">Zurücksetzen</button>`;
+  }
+  const k = q.marks.length, st = steps[k], nx = steps[k + 1];
+  const prevStep = prevSplits?.find((x) => x.round === st.round && x.exercise === st.exercise);
+  return `<div class="eyebrow">Runde ${st.round} von ${st.rounds} · Schritt ${k + 1} von ${steps.length}</div>
+    <div class="fltitle">${esc(st.exercise)}</div>
+    <div class="flring"><div class="flsvg">${bigRing(k / steps.length)}</div><div class="flc"><div class="num flbig" style="font-size:88px">${st.reps}</div><div class="flsub">Wiederholungen</div></div></div>
+    <div class="num seqtime" id="seqtime">${fmtTime(Math.floor(seqElapsed(q)))}</div>
+    <div class="flunit">${q.mode === 'paused' ? 'Pausiert' : 'Gesamtzeit'}${prevStep ? ` · letztes Mal für diesen Block ${fmtTime(prevStep.sec)}` : ''}</div>
+    ${k && q.mode !== 'paused' ? '<button class="textlink" data-a="seqPause">Pause</button>' : ''}
+    <div class="cta flcta"><div class="flnextline">${nx ? `Danach: ${nx.reps} ${esc(nx.exercise)}` : 'Danach: Ziel!'}</div>
+      <div class="cta2" style="position:static;margin:0 auto;max-width:520px">
+      ${q.mode === 'paused' ? '<button class="btn pill glass" data-a="seqResume">Weiter laufen</button>' : `<button class="btn pill glass" data-a="${k ? 'seqUndo' : 'seqPause'}">${k ? 'Zurück' : 'Pause'}</button>`}
+      <button class="btn pill primary" data-a="seqMark">${nx ? 'Weiter' : 'Fertig'}</button></div></div>`;
+}
+
+function seqTick() {
+  const d = S.testDraft, q = d?.seq;
+  if (!q || !location.hash.startsWith('#/test')) return;
+  if (q.mode === 'prep') {
+    const left = Math.max(0, Math.ceil((q.prepEnds - Date.now()) / 1000));
+    const el = document.getElementById('fltime'); if (el) el.textContent = String(left);
+    if (left !== lastTestPrep && left > 0) { lastTestPrep = left; tone(660, 0.08); }
+    if (left <= 0) { lastTestPrep = null; tone(1320, 0.25); d.seq = { ...q, mode: 'run', since: Date.now(), acc: 0, marks: [] }; saveTestDraft(); render(); }
+    return;
+  }
+  if (q.mode === 'run') { const el = document.getElementById('seqtime'); if (el) el.textContent = fmtTime(Math.floor(seqElapsed(q))); }
+}
+
 function testFinish() {
   const d = S.testDraft;
   saveTestDraft();
@@ -1203,7 +1318,7 @@ function testFinish() {
     <button class="btn primary big" data-s="save">Speichern</button>`, {
     save: async () => {
       const x = { id: d.id, kind: 'test', startedAt: d.startedAt, endedAt: Date.now(), planName: S.plan.name, dayId: 'test', dayName: 'Leistungstest',
-        rpe: d.rpe || null, note: bg.querySelector('#tnote').value.trim(), results: d.results.map(({ id, name, type, value }) => ({ id, name, type, value })), exercises: [],
+        rpe: d.rpe || null, note: bg.querySelector('#tnote').value.trim(), results: d.results.map(({ id, name, type, value, splits }) => ({ id, name, type, value, ...(splits?.length ? { splits } : {}) })), exercises: [],
         cooldown: d.post?.length ? { id: S.plan.tests.cooldown, name: d.cooldownName, completed: d.phase === 'cool' } : null };
       await db.putSession(x); await db.delMeta('testDraft');
       S.sessions.push(x); S.testDraft = null; keepAwake(false); closeSheet();
@@ -1225,6 +1340,7 @@ function watchSeconds(d) {
 }
 function readTestInput() {
   const d = S.testDraft, t = S.plan.tests.items[d.idx];
+  if (t.sequence) return;
   if (t.type === 'time') { if (d.watch) d.results[d.idx].value = watchSeconds(d) || null; return; }
   const el = document.getElementById('tv');
   if (!el) return;
@@ -1239,26 +1355,24 @@ function viewTest() {
   const t = T.items[d.idx], r = d.results[d.idx];
   const prev = testHistory(S.sessions, t.id)[0];
   const last = d.idx === T.items.length - 1;
-  const input = t.type === 'time'
+  const input = t.sequence ? seqTestHtml(d, t) : t.type === 'time'
     ? `<div class="card watch"><div class="num watchtime" id="watch">${fmtTime(watchSeconds(d))}</div>
         <div class="row" style="gap:8px;margin-top:14px">
           ${d.watch?.running ? '<button class="btn primary pill" data-a="watchStop">Stopp</button>'
     : `<button class="btn primary pill" data-a="watchStart">${d.watch ? 'Weiter' : 'Start'}</button>${d.watch ? '<button class="btn pill" style="background:var(--surface-2)" data-a="watchReset">Zurücksetzen</button>' : ''}`}
         </div>
         <button class="textlink" data-a="testEdit">Zeit von Hand eintragen</button></div>`
-    : `${t.seconds ? `<div class="card watch" style="margin-bottom:12px"><div class="num watchtime" id="cd">${fmtTime(cdLeft(d, t))}</div>
-        <div class="row" style="gap:8px;margin-top:14px">${d.cd?.running ? '<button class="btn pill glass" data-a="cdStop">Abbrechen</button>'
-    : `<button class="btn primary pill" data-a="cdStart">${d.cd?.done ? 'Nochmal starten' : `${t.seconds} Sekunden starten`}</button>`}</div>
-        <div class="muted small" style="margin-top:10px">${d.cd?.done ? 'Zeit vorbei – trag deine Wiederholungen ein.' : 'Nach dem Signal die geschafften Wiederholungen eintragen.'}</div></div>` : ''}<div class="stepper"><button data-a="testMinus">−</button><div class="v"><input id="tv" inputmode="numeric" value="${r.value ?? ''}" placeholder="0"><small>Wiederholungen</small></div><button data-a="testPlus">+</button></div>`;
+    : `${t.seconds ? maxTimerHtml(d, t) : ''}<div class="stepper"><button data-a="testMinus">−</button><div class="v"><input id="tv" inputmode="numeric" value="${r.value ?? ''}" placeholder="0"><small>Wiederholungen</small></div><button data-a="testPlus">+</button></div>`;
+  const running = d.seq && ['prep', 'run', 'paused'].includes(d.seq.mode);
   return `<div class="tbar"><button class="iconbtn" data-a="testMenu" aria-label="Menü">${ICON_X}</button><span class="crumb">Leistungstest</span><span class="time">${d.idx + 1}/${T.items.length}</span></div>
     ${d.pre ? testPhaseBar(d) : ''}
     <div class="xhead"><div><div class="eyebrow">Test ${d.idx + 1} von ${T.items.length}</div><div class="xtitle">${esc(t.name)}</div></div></div>
-    <div class="memory"><div class="top"><div><div class="k">${prev ? `Letztes Ergebnis · ${dateLong(prev.date)}` : 'Erster Test'}</div><div class="v">${prev ? fmtTestValue(t, prev.value) : 'Das wird dein Startwert'}</div></div></div>
+    ${running ? '' : `<div class="memory"><div class="top"><div><div class="k">${prev ? `Letztes Ergebnis · ${dateLong(prev.date)}` : 'Erster Test'}</div><div class="v">${prev ? fmtTestValue(t, prev.value) : 'Das wird dein Startwert'}</div></div></div>
       ${t.hint ? `<div class="sugg">${esc(t.hint)}</div>` : ''}
-      ${t.steps.length ? `<ol class="steps">${t.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}</div>
+      ${t.steps.length && !t.sequence ? `<ol class="steps">${t.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}</div>`}
     <div style="margin-top:14px">${input}</div>
-    <div class="subnav"><button data-a="testPrev" ${d.idx === 0 && !d.pre?.length ? 'disabled' : ''}>Zurück</button><button data-a="testSkip">Auslassen</button></div>
-    <div class="cta"><button class="btn primary big" data-a="testNext">${last ? (d.post?.length ? 'Weiter zum Cool-down' : 'Test abschließen') : 'Weiter'}</button></div>`;
+    ${running ? '' : `<div class="subnav"><button data-a="testPrev" ${d.idx === 0 && !d.pre?.length ? 'disabled' : ''}>Zurück</button><button data-a="testSkip">Auslassen</button></div>
+    <div class="cta"><button class="btn primary big" data-a="testNext">${last ? (d.post?.length ? 'Weiter zum Cool-down' : 'Test abschließen') : 'Weiter'}</button></div>`}`;
 }
 
 function viewTestInfo(id) {
@@ -1268,6 +1382,10 @@ function viewTestInfo(id) {
   return `<button class="btn ghost" style="justify-content:flex-start;width:auto" data-a="back">‹ Zurück</button>
     <h1>Leistungstest</h1><p class="muted">${new Date(x.startedAt).toLocaleString('de-DE', { dateStyle: 'full', timeStyle: 'short' })}</p>
     <div class="list">${(x.results || []).map((r) => { const t = items.find((i) => i.id === r.id) || { type: r.type }; return `<div class="item"><div style="flex:1"><b>${esc(r.name)}</b></div><span class="num">${fmtTestValue(t, r.value)}</span></div>`; }).join('')}</div>
+    ${(x.results || []).filter((r) => r.splits?.length).map((r) => {
+    const prevRun = S.sessions.filter((y) => y.kind === 'test' && y.endedAt && y.startedAt < x.startedAt).sort((a, b) => b.startedAt - a.startedAt)
+      .map((y) => (y.results || []).find((z) => z.id === r.id)).find((z) => z?.splits?.length);
+    return `<h2>${esc(r.name)} · Zwischenzeiten</h2>${splitList(r.splits, prevRun?.splits)}`; }).join('')}
     ${x.rpe ? `<div class="card small">RPE ${x.rpe} · ${RPE_TEXT[x.rpe]}</div>` : ''}${x.note ? `<div class="card small">${esc(x.note)}</div>` : ''}
     <button class="btn danger" data-a="delSession" data-id="${x.id}">Test löschen</button>`;
 }
@@ -1309,7 +1427,8 @@ function monthCalendar(offset) {
     const planned = !!planDayFor(S.plan, t);
     const future = dayStart(t) > dayStart(Date.now());
     const today = sameDay(t, Date.now());
-    const cls = isDone ? 'done' : planned ? (future || today ? 'plan' : t < firstTs ? 'rest' : 'missed') : 'rest';
+    const tsd = testStatus(S.plan, S.sessions);
+    const cls = isDone ? 'done' : tsd && !tsd.baseline && sameDay(t, tsd.dueAt) ? 'plan testday' : planned ? (future || today ? 'plan' : t < firstTs ? 'rest' : 'missed') : 'rest';
     cells.push(cls === 'rest' && !today ? '<span class="cd rest"><i></i></span>'
       : `<button class="cd ${cls} ${today ? 'today' : ''}" data-a="calDay" data-t="${t}">${dnum}</button>`);
   }
@@ -1475,6 +1594,7 @@ const actions = {
   },
   pickDay: (a) => { S.pickDay = a.dataset.id; render(); },
   selDay: (a) => { S.selDate = +a.dataset.t; render(); },
+  skipTestDay: (a) => { S.testSkip = dayStart(+a.dataset.t); toast('Heute normales Training – Test bleibt fällig'); render(); },
   flowNext: () => { unlockAudio(); flowNext(); },
   flowBack: () => { const d = S.draft; if (d.flow.i > 0) { let j = d.flow.i - 1; while (j > 0 && stepAt(d, j).type === 'rest') j--; flowGo(j); } },
   flowStart: () => { unlockAudio(); S.draft.flow.timer = { mode: 'prep', endsAt: Date.now() + PREP_SEC * 1000 }; saveDraft(); render(); },
@@ -1545,7 +1665,25 @@ const actions = {
   },
   calDay: (a) => { S.selDate = +a.dataset.t; S.calOffset = 0; go('#/'); },
   calMonth: (a) => { S.calOffset = Math.min(1, (S.calOffset || 0) + +a.dataset.v); render(); },
-  cdStart: () => { const d = S.testDraft, t = S.plan.tests.items[d.idx]; unlockAudio(); d.cd = { running: true, endsAt: Date.now() + t.seconds * 1000 }; saveTestDraft(); render(); },
+  cdStart: () => { const d = S.testDraft; unlockAudio(); d.cd = { mode: 'prep', endsAt: Date.now() + PREP_SEC * 1000 }; saveTestDraft(); render(); },
+  seqStart: () => { unlockAudio(); S.testDraft.seq = { mode: 'prep', prepEnds: Date.now() + PREP_SEC * 1000, acc: 0, marks: [] }; saveTestDraft(); render(); },
+  seqMark: () => {
+    const d = S.testDraft, q = d.seq, t = S.plan.tests.items[d.idx], steps = testSequence(t);
+    if (q.mode !== 'run' && q.mode !== 'paused') return;
+    q.marks.push(seqElapsed(q)); tone(990, 0.1);
+    if (q.marks.length >= steps.length) {
+      q.acc = seqElapsed(q); q.mode = 'done'; beep();
+      d.results[d.idx].value = Math.round(q.acc);
+      d.results[d.idx].splits = seqStepsWithSplits(steps, q.marks);
+    }
+    saveTestDraft(); render();
+  },
+  seqUndo: () => { const q = S.testDraft.seq; q.marks.pop(); saveTestDraft(); render(); },
+  seqPause: () => { const q = S.testDraft.seq; if (q.mode !== 'run') return; q.acc = seqElapsed(q); q.mode = 'paused'; saveTestDraft(); render(); },
+  seqResume: () => { const q = S.testDraft.seq; q.since = Date.now(); q.mode = 'run'; saveTestDraft(); render(); },
+  seqReset: () => confirmSheet('Zeit zurücksetzen?', 'Gesamtzeit und Zwischenzeiten dieses Durchgangs werden gelöscht.', 'Zurücksetzen', () => {
+    const d = S.testDraft; d.seq = null; d.results[d.idx].value = null; delete d.results[d.idx].splits; saveTestDraft(); render();
+  }),
   cdStop: () => { S.testDraft.cd = null; saveTestDraft(); render(); },
   pickOther: () => sheet(`<h3>Welches Training?</h3><div class="list">${S.plan.days.map((d) => `<button class="item" data-s="go" data-id="${esc(d.id)}"><span style="flex:1">${esc(d.name)}</span><span class="chev"></span></button>`).join('')}</div>`,
     { go: (b) => { closeSheet(); unlockAudio(); startTraining(b.dataset.id); } }),
@@ -1587,6 +1725,7 @@ const actions = {
     const d = S.testDraft; readTestInput();
     if (d.idx === 0 && d.pre?.length) return testGo('warm', d.pre.length - 1);
     d.idx--; d.cd = null;
+    d.seq = d.results[d.idx].splits ? { mode: 'done', acc: d.results[d.idx].value, marks: d.results[d.idx].splits.reduce((a, x) => a.concat((a.at(-1) || 0) + x.sec), []) } : null;
     d.watch = d.results[d.idx].value && d.results[d.idx].type === 'time' ? { acc: d.results[d.idx].value * 1000, since: 0, running: false } : null;
     saveTestDraft(); render();
   },
@@ -1595,9 +1734,11 @@ const actions = {
     const d = S.testDraft;
     if (d.watch?.running) return toast('Erst die Stoppuhr anhalten');
     if (!skip) readTestInput();
-    if (d.cd?.running) return toast('Erst den Countdown abwarten oder abbrechen');
+    if (d.cd?.running || d.cd?.mode === 'prep' || d.cd?.mode === 'run') return toast('Erst den Countdown abwarten oder abbrechen');
+    if (d.seq && ['prep', 'run', 'paused'].includes(d.seq.mode)) return toast('Erst die Aphrodite abschließen');
     if (d.idx < S.plan.tests.items.length - 1) {
       d.idx++; d.cd = null;
+      d.seq = d.results[d.idx].splits ? { mode: 'done', acc: d.results[d.idx].value, marks: d.results[d.idx].splits.reduce((a, x) => a.concat((a.at(-1) || 0) + x.sec), []) } : null;
       d.watch = d.results[d.idx].value && d.results[d.idx].type === 'time' ? { acc: d.results[d.idx].value * 1000, since: 0, running: false } : null;
       saveTestDraft(); render(); window.scrollTo(0, 0); return;
     }

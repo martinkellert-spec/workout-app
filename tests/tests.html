@@ -232,6 +232,26 @@ t('Test-Warm-up und Cool-down im Plan', () => {
   eq([plan.tests.warmup, plan.tests.cooldown], ['30 Jumping Jacks', 'durch-und-durch']);
 });
 
+t('Testtermin: alle 6 Wochen am Mittwoch', () => {
+  const plan = L.normalizePlan({ tests: { everyWeeks: 6, weekday: 3, items: [{ name: 'X' }] }, days: [{ exercises: [{ name: 'A' }] }] });
+  const t1 = { kind: 'test', startedAt: new Date(2026, 11, 2, 18).getTime(), endedAt: 1, results: [] };
+  const st = L.testStatus(plan, [t1], new Date(2027, 0, 12, 12).getTime());
+  const d = new Date(st.dueAt);
+  eq([d.getFullYear(), d.getMonth(), d.getDate(), d.getDay(), st.due], [2027, 0, 13, 3, false]);
+  eq(L.testStatus(plan, [t1], new Date(2027, 0, 13, 7).getTime()).due, true);
+  eq(L.testStatus(plan, [], Date.now()).baseline, true);
+});
+t('Aphrodite-Schritte und Zwischenzeiten', () => {
+  const plan = L.normalizePlan({ tests: { items: [{ name: 'Aphrodite', type: 'time', sequence: { rounds: [50, 40], exercises: ['Burpees', 'Squats'] } }] }, days: [{ exercises: [{ name: 'A' }] }] });
+  const seq = L.testSequence(plan.tests.items[0]);
+  eq(seq.map((x) => `${x.round}:${x.reps} ${x.exercise}`), ['1:50 Burpees', '1:50 Squats', '2:40 Burpees', '2:40 Squats']);
+  const prev = [{ round: 1, exercise: 'Burpees', reps: 50, sec: 200 }, { round: 1, exercise: 'Squats', reps: 50, sec: 100 }];
+  const cur = [{ round: 1, exercise: 'Burpees', reps: 50, sec: 180 }, { round: 1, exercise: 'Squats', reps: 50, sec: 110 }, { round: 2, exercise: 'Burpees', reps: 40, sec: 150 }];
+  const r = L.splitDeltas(cur, prev);
+  eq(r.steps.map((x) => x.delta), [-20, 10, null]);
+  eq(r.exercises.map((e) => [e.exercise, e.sec, e.delta]), [['Burpees', 330, 130], ['Squats', 110, 10]]);
+});
+
 out.insertAdjacentHTML('afterbegin', `<h2 id="summary" class="${fail ? 'fail' : 'ok'}">${pass} bestanden, ${fail} fehlgeschlagen</h2>`);
 </script>
 </body>

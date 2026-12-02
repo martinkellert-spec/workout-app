@@ -66,6 +66,7 @@ export function normalizePlan(raw) {
       everyWeeks: Number(t.everyWeeks) || 6,
       warmup: t.warmup ? String(t.warmup) : '',
       cooldown: t.cooldown ? String(t.cooldown) : '',
+      weekday: Number(t.weekday) >= 1 && Number(t.weekday) <= 7 ? Number(t.weekday) : null,
       items: t.items.map((x, i) => ({
         id: String(x.id || slug(x.name || `test-${i}`)),
         name: String(x.name || `Test ${i + 1}`),
@@ -74,6 +75,8 @@ export function normalizePlan(raw) {
         hint: x.hint ? String(x.hint) : '',
         steps: Array.isArray(x.steps) ? x.steps.map(String) : [],
         seconds: Number(x.seconds) || 0,
+        sequence: x.sequence && Array.isArray(x.sequence.rounds) && Array.isArray(x.sequence.exercises)
+          ? { rounds: x.sequence.rounds.map(Number), exercises: x.sequence.exercises.map(String) } : null,
       })),
     } : null,
     days: raw.days.map((d, i) => {
@@ -345,7 +348,14 @@ export function testStatus(plan, sessions, now = Date.now()) {
   const tests = sessions.filter((s) => s.kind === 'test' && s.endedAt).sort((a, b) => b.startedAt - a.startedAt);
   const last = tests[0] || null;
   if (!last) return { due: true, baseline: true, dueAt: now, last: null, weeksLeft: 0 };
-  const dueAt = last.startedAt + plan.tests.everyWeeks * WEEK;
+  let dueAt = last.startedAt + plan.tests.everyWeeks * WEEK;
+  const wd = plan.tests.weekday;
+  if (wd) {
+    // erster passender Wochentag (z. B. Mittwoch) ab "letzter Test + x Wochen", ab 0:00 Uhr
+    const d = new Date(dueAt); d.setHours(0, 0, 0, 0);
+    while (((d.getDay() + 6) % 7) + 1 !== wd) d.setDate(d.getDate() + 1);
+    dueAt = d.getTime();
+  }
   return { due: now >= dueAt, baseline: false, dueAt, last, weeksLeft: Math.max(0, Math.ceil((dueAt - now) / WEEK)) };
 }
 
@@ -590,3 +600,27 @@ export function buildFlow({ warmup = '', exercises = [], groupNames = {}, cooldo
 }
 
 export const stepPhase = (s) => (s.type === 'warm' ? 'warmup' : s.type === 'cool' ? 'cooldown' : s.type === 'feedback' ? 'end' : 'workout');
+
+/** Schritte eines geführten Zeit-Tests (z. B. Aphrodite 50-40-30-20-10) */
+export function testSequence(item) {
+  const sq = item?.sequence;
+  if (!sq) return [];
+  const out = [];
+  sq.rounds.forEach((reps, r) => sq.exercises.forEach((ex) => out.push({ round: r + 1, rounds: sq.rounds.length, exercise: ex, reps })));
+  return out;
+}
+
+/** Zwischenzeiten vergleichen: je Schritt und je Übung (Summe). Negativ = schneller. */
+export function splitDeltas(cur, prev) {
+  const key = (x) => `${x.round}|${x.exercise}`;
+  const pm = new Map((prev || []).map((x) => [key(x), x.sec]));
+  const steps = (cur || []).map((x) => ({ ...x, delta: pm.has(key(x)) ? x.sec - pm.get(key(x)) : null }));
+  const byEx = {};
+  for (const x of cur || []) { byEx[x.exercise] ??= { exercise: x.exercise, sec: 0, prev: 0, hasPrev: true }; byEx[x.exercise].sec += x.sec; }
+  for (const e of Object.values(byEx)) {
+    const ps = (prev || []).filter((x) => x.exercise === e.exercise);
+    e.hasPrev = ps.length > 0; e.prev = ps.reduce((a, x) => a + x.sec, 0);
+    e.delta = e.hasPrev ? e.sec - e.prev : null;
+  }
+  return { steps, exercises: Object.values(byEx) };
+}

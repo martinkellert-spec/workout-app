@@ -1,6 +1,6 @@
 {
  "name": "Finaler Trainingsplan – Strength, Hypertrophy & Athletic Flow",
- "version": 9,
+ "version": 10,
  "block": {
   "weeks": 8,
   "start": "2026-11-25"
@@ -23,7 +23,7 @@
   "Review: Nach vier Wochen kurzer Zwischencheck, nach acht Wochen ausführliche Auswertung."
  ],
  "tests": {
-  "everyWeeks": 8,
+  "everyWeeks": 6,
   "items": [
    {
     "id": "pullup-max",
@@ -43,18 +43,33 @@
     "id": "aphrodite",
     "name": "Aphrodite",
     "type": "time",
-    "hint": "Freeletics-Workout auf Zeit. Keine Pflichtpausen – Pausen so kurz wie möglich halten, saubere Wiederholungen vor Tempo.",
+    "hint": "Freeletics-Workout auf Zeit. Keine Pflichtpausen – Pausen so kurz wie möglich halten, saubere Wiederholungen vor Tempo. Nach jedem Block auf Weiter tippen.",
     "steps": [
      "50 Burpees · 50 Squats · 50 Sit-ups",
      "40 · 40 · 40",
      "30 · 30 · 30",
      "20 · 20 · 20",
      "10 · 10 · 10"
-    ]
+    ],
+    "sequence": {
+     "rounds": [
+      50,
+      40,
+      30,
+      20,
+      10
+     ],
+     "exercises": [
+      "Burpees",
+      "Squats",
+      "Sit-ups"
+     ]
+    }
    }
   ],
   "warmup": "30 Skipping Jumps, 30 Jumping Jacks, 20 Mountain Climbers, World's Greatest Stretch dynamisch – 20 Sek. je Seite, High Side Plank Hold – 10 Sek. je Seite, 10 Air Squats, 3 lockere Pull-ups, 5 lockere Push-ups, 5 lockere Burpees",
-  "cooldown": "durch-und-durch"
+  "cooldown": "durch-und-durch",
+  "weekday": 3
  },
  "cooldowns": [
   {

@@ -465,3 +465,9 @@ body::before {
 @media (display-mode: standalone) {
   body::before { height: calc(max(env(safe-area-inset-top), 50px) + 8px); }
 }
+
+/* Testtag + geführte Aphrodite */
+.mk.test { box-shadow: inset 0 0 0 2px var(--warn); }
+.mk.test::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
+.cd.testday { box-shadow: inset 0 0 0 2px var(--warn); color: var(--warn); }
+.seqtime { text-align: center; font-size: 44px; line-height: 1; letter-spacing: -.03em; margin-top: 10px; }
