@@ -39,6 +39,7 @@ export function normalizeExercise(e) {
     increment: Number(e.increment ?? 2.5),
     rest: e.rest == null ? null : Number(e.rest), // null = Standard-Pause, 0 = direkt weiter
     unit: e.unit === 'sec' ? 'sec' : 'reps',
+    cardio: !!e.cardio,
     weights: Array.isArray(e.weights) ? [...e.weights].map(Number).sort((a, b) => a - b) : null,
     group: e.group ? String(e.group) : '',
     hint: e.hint ? String(e.hint) : '',
@@ -133,7 +134,11 @@ export function topWeight(perf) {
  * Vorschlag für heute (Double Progression).
  * returns { weight, reps, status: 'new'|'up'|'same'|'down', text }
  */
+/** Sekunden lesbar: unter 60 als "45 s", ab 60 als "4:00" */
+export const secTxt = (v) => (v >= 60 ? `${Math.floor(v / 60)}:${String(Math.round(v % 60)).padStart(2, '0')}` : `${v} s`);
+
 export function suggest(cfg, history) {
+  if (cfg.cardio) return { weight: 0, reps: cfg.repsMax, status: 'cardio', text: 'Fortschritt = mehr Strecke in gleicher Zeit (Oura)' };
   if (!history.length) {
     return { weight: cfg.weight, reps: cfg.repsMin, status: 'new', text: 'Erstes Mal – Startwerte aus dem Plan' };
   }
@@ -177,12 +182,14 @@ export function describePerf(perf, type = 'weight', repUnit = 'reps') {
   const sets = doneSets(perf);
   if (!sets.length) return '–';
   const same = sets.every((s) => s.weight === sets[0].weight && s.reps === sets[0].reps);
-  const r = repUnit === 'sec' ? ' s' : '';
-  const unit = (w) => (type === 'bodyweight' && !w ? 'Körpergew.' : `${fmtNum(w)} kg`);
-  if (same) return `${sets.length} × ${sets[0].reps}${r} · ${unit(sets[0].weight)}`;
+  const sec = repUnit === 'sec';
+  const rv = (v) => (sec ? secTxt(v) : String(v));
+  // Zeit-Übungen ohne Gewicht (Plank, Läufe): nur die Zeit
+  const unit = (w) => (type === 'bodyweight' && !w ? (sec ? '' : ' · Körpergew.') : ` · ${fmtNum(w)} kg`);
+  if (same) return `${sets.length} × ${rv(sets[0].reps)}${unit(sets[0].weight)}`;
   if (sets.every((s) => s.weight === sets[0].weight))
-    return `${sets.map((s) => s.reps).join(' / ')}${r} · ${unit(sets[0].weight)}`;
-  return sets.map((s) => `${fmtNum(s.weight)} × ${s.reps}${r}`).join(', ');
+    return `${sets.map((s) => rv(s.reps)).join(' / ')}${unit(sets[0].weight)}`;
+  return sets.map((s) => `${fmtNum(s.weight)} × ${rv(s.reps)}`).join(', ');
 }
 
 /** RIR-Anzeige: 4 = "4+", Bereiche aus dem Import ("1–2") bleiben Text */
@@ -216,7 +223,7 @@ export function newRecords(session, previousSessions) {
   const out = [];
   for (const ex of session.exercises) {
     const cur = doneSets(ex);
-    if (!cur.length) continue;
+    if (!cur.length || ex.cardio) continue;
     const prev = historyFor(previousSessions, ex.key);
     if (!prev.length) continue; // erstes Mal zählt nicht als PR
     const before = records(prev);
@@ -401,6 +408,7 @@ export function insights(plan, sessions, now = Date.now()) {
   const keys = [...new Set(tr.flatMap((s) => s.exercises.map((e) => e.key)))];
   const limit = [], easy = [], stuck = [];
   for (const key of keys) {
+    if (tr.some((s) => s.exercises.some((e) => e.key === key && e.cardio))) continue;
     const h = historyFor(tr, key);
     if (!h.length) continue;
     const name = tr.find((s) => s.exercises.some((e) => e.key === key)).exercises.find((e) => e.key === key).name;

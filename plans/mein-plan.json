@@ -1,26 +1,33 @@
 {
- "name": "Finaler Trainingsplan – Strength, Hypertrophy & Athletic Flow",
- "version": 10,
+ "name": "Hybrid-Plan – Kraft & Ausdauer",
+ "version": 11,
  "block": {
-  "weeks": 8,
-  "start": "2026-11-25"
+  "weeks": 6,
+  "start": "2026-12-07"
  },
  "params": {
-  "frequency": "3× pro Woche",
-  "duration": "30–40 Min. inkl. Warm-up & Cool-down",
-  "goal": "Muskelaufbau",
-  "goals2": "Athletik, Schulterbreite, Brust, Core & Haltung",
+  "frequency": "3× pro Woche (Mo, Mi, Fr)",
+  "duration": "ca. 55–60 Min. inkl. Warm-up, Ausdauer & Cool-down",
+  "goal": "Muskelaufbau + Ausdauer (Hybrid)",
+  "goals2": "VO2max, Schulterbreite, Brust, Beine & Po stärken, Haltung",
   "rir": "überwiegend 1–2",
   "rpe": "7–8/10",
   "progression": "Gewicht, Wiederholungen, Ausführungsqualität"
  },
  "rules": [
-  "Konstanz: Acht Wochen keine unnötigen Übungswechsel.",
+  "Konstanz: Sechs Wochen (7.12.–17.1.) keine unnötigen Übungswechsel.",
   "Progression: Erst den oberen Wiederholungsbereich in allen Sätzen mit sauberer Technik und passendem RIR erreichen, dann Gewicht oder Schwierigkeit erhöhen.",
   "Technik vor Wiederholungen: Kein erzwungenes Muskelversagen.",
-  "Zeitlimit: Wenn wir regelmäßig über 40 Minuten kommen, reduzieren wir gezielt Sätze oder weniger wichtige Übungen, nicht die notwendigen Pausen.",
+  "Brust: Steigerung über Varianten, nicht über Floor Press: langsames Absenken mit Pause → Füße erhöht → Archer Push-ups → Gewichtsweste (ca. 10 kg).",
+  "Rücken: In diesem Block keine Romanian Deadlifts und keine KB Swings. Arbeitet bei einer Übung der untere Rücken mit: Gewicht runter und in der Notiz festhalten.",
+  "Weg zum Romanian Deadlift: Stufe 1 (dieser Block) Hip Thrusts, Bird Dogs, Prone Cobra, Hip Hinges ohne Gewicht. Stufe 2 (nächster Block) Kettlebell-Deadlift vom Boden. Stufe 3 Romanian Deadlifts leicht, danach KB Swings.",
+  "Aufstieg nur mit erfüllten Kriterien. Für Stufe 2: Hip Thrusts 16 kg 3×15 sauber und im Po gespürt, Prone Cobra 2×45 Sek. ohne Ziehen, Hip Hinge kommt aus der Hüfte. Für Stufe 3: Kettlebell-Deadlift 2×16 kg 3×10, ohne dass der untere Rücken übernimmt.",
+  "Ausdauer: 4×4 = 4 Min. hart (nur noch einzelne Worte), 3 Min. locker. Lockerer Lauf = Sprechtempo. Alle Läufe als Live-Aktivität ‚Laufen' mit GPS in der Oura-App, damit Oura die VO2max schätzen kann.",
+  "Schlechte Nacht: Ist die Oura-Readiness niedrig, Intervalle durch den lockeren Lauf ersetzen und jede Kraftübung mit einem Satz weniger.",
+  "Zeitlimit: Ziel 55–60 Min. Wird es regelmäßig länger, zuerst Sätze bei Armen und Core kürzen, nicht die Ausdauer und nicht die Pausen.",
   "Tracking: Wiederholungen, Gewicht, RIR, Technik, Pump, Beschwerden, Session-RPE und Oura.",
-  "Review: Nach vier Wochen kurzer Zwischencheck, nach acht Wochen ausführliche Auswertung."
+  "Testwoche (Woche 6, 11.–17.1.): Montag und Freitag jede Übung einen Satz weniger, auch beim 4×4. Test am Mittwoch, 13.1. Meldet die App den Test früher als fällig, trotzdem bis zum 13.1. warten.",
+  "Review: Nach drei Wochen kurzer Zwischencheck, nach dem Test am 13.1. ausführliche Auswertung."
  ],
  "tests": {
   "everyWeeks": 6,
@@ -148,17 +155,15 @@
  "days": [
   {
    "id": "Mo",
-   "name": "Montag – Chest & Back + Core",
-   "focus": "Chest & Back + Core",
-   "subtitle": "Strength · kontrollierte Ausführung · längere Pausen",
-   "equipment": "Klimmzugstange, Kurzhanteln, Kettlebell-Griffe, Sofa/Bank",
+   "name": "Montag – Ganzkörper Kraft + Intervalle",
+   "focus": "Ganzkörper Kraft + VO2max",
+   "subtitle": "Kraft · kontrollierte Ausführung · danach 4×4 Intervalle",
+   "equipment": "Klimmzugstange, Kurzhanteln, Kettlebell-Griffe, Gartenstuhl, Laufschuhe",
    "cooldown": "durch-und-durch",
-   "note": "30 Skipping Jumps, 30 Jumping Jacks, 8 Scapular Pull-ups, 8 Scapular Push-ups, 10 Wall Slides, 10 Plank Knees-to-Elbows, 3 lockere Pull-ups, 5 lockere Push-ups",
+   "note": "30 Skipping Jumps, 30 Jumping Jacks, 8 Scapular Pull-ups, 8 Scapular Push-ups, 10 Wall Slides, 10 Glute Bridges, 8 Dead Bugs je Seite, 3 lockere Pull-ups, 5 lockere Push-ups",
    "groupNames": {
     "A": "Superset",
-    "B": "Superset",
-    "C": "Superset",
-    "D": "Core & Posture"
+    "B": "Beine, Schulter & Rücken"
    },
    "exercises": [
     {
@@ -178,50 +183,26 @@
      "repsMax": 15,
      "group": "A",
      "rest": 90,
-     "hint": "Auf KB-Griffen"
+     "hint": "Auf KB-Griffen · bei 3×15 sauber: 3 Sek. absenken + 1 Sek. Pause unten · danach mit Gewichtsweste"
     },
     {
-     "name": "DB Rows",
-     "sets": 3,
-     "repsMin": 10,
-     "repsMax": 15,
-     "weight": 15,
-     "weights": [
-      7.5,
-      12.5,
-      15
-     ],
-     "group": "B",
-     "rest": 0,
-     "hint": "Gewicht pro Kurzhantel"
-    },
-    {
-     "name": "Feet-elevated Push-ups",
-     "type": "bodyweight",
+     "name": "Split Squats",
      "sets": 3,
      "repsMin": 8,
-     "repsMax": 15,
-     "group": "B",
-     "rest": 90
-    },
-    {
-     "name": "Rear Delt Rows",
-     "sets": 2,
-     "repsMin": 12,
-     "repsMax": 15,
-     "weight": 7.5,
+     "repsMax": 12,
+     "weight": 12.5,
      "weights": [
       7.5,
       12.5,
       15
      ],
-     "group": "C",
+     "group": "B",
      "rest": 0,
-     "hint": "Gewicht pro Kurzhantel"
+     "hint": "Je Seite · beide Füße am Boden, hinteres Knie bis knapp über den Boden · Oberkörper aufrecht · Gewicht pro Kurzhantel · bei 15 kg × 12 sauber: hinterer Fuß auf den Gartenstuhl (Bulgarian), nur wenn er sicher steht"
     },
     {
      "name": "Seitheben",
-     "sets": 2,
+     "sets": 3,
      "repsMin": 12,
      "repsMax": 15,
      "weight": 7.5,
@@ -230,52 +211,56 @@
       12.5,
       15
      ],
-     "group": "C",
-     "rest": 60,
+     "group": "B",
+     "rest": 0,
      "hint": "Gewicht pro Kurzhantel"
     },
     {
-     "name": "Hanging Knee Raises",
-     "type": "bodyweight",
-     "sets": 3,
-     "repsMin": 10,
-     "repsMax": 12,
-     "group": "D",
-     "rest": 0
-    },
-    {
-     "name": "Dead Bugs",
+     "name": "Bird Dogs",
      "type": "bodyweight",
      "sets": 3,
      "repsMin": 8,
      "repsMax": 10,
-     "group": "D",
-     "rest": 0,
-     "hint": "Je Seite"
+     "group": "B",
+     "rest": 60,
+     "hint": "Je Seite · ausgestreckt 3 Sek. halten · Becken bleibt ruhig, kein Hohlkreuz"
     },
     {
-     "name": "Prone Cobra",
+     "name": "Einlaufen",
      "type": "bodyweight",
      "unit": "sec",
-     "sets": 3,
-     "repsMin": 40,
-     "repsMax": 45,
-     "group": "D",
-     "rest": 45
+     "cardio": true,
+     "sets": 1,
+     "repsMin": 180,
+     "repsMax": 180,
+     "rest": 0,
+     "hint": "Locker traben · Oura-Aktivität ‚Laufen' jetzt starten"
+    },
+    {
+     "name": "4×4 Intervalle",
+     "type": "bodyweight",
+     "unit": "sec",
+     "sets": 4,
+     "repsMin": 240,
+     "repsMax": 240,
+     "rest": 180,
+     "hint": "Laufen · 4 Min. hart: Atmung schwer, nur noch einzelne Worte (ca. 90–95 % der max. Herzfrequenz) · Pause = 3 Min. locker traben · in der Oura-App als Live-Aktivität ‚Laufen' mit GPS starten · Fortschritt = mehr Strecke in gleicher Zeit, nicht länger laufen",
+     "cardio": true
     }
    ]
   },
   {
    "id": "Mi",
-   "name": "Mittwoch – Legs & Arms + Core",
-   "focus": "Legs & Arms + Core",
-   "subtitle": "Classical Hypertrophy · Einzelsätze · gezielter Muskelreiz",
-   "equipment": "Klimmzugstange, Kurzhanteln, Kettlebells",
+   "name": "Mittwoch – Ganzkörper Muskelaufbau + lockerer Lauf",
+   "focus": "Ganzkörper Hypertrophie + Grundlagenausdauer",
+   "subtitle": "Muskelaufbau · Po & Beine stärken · danach lockerer Lauf",
+   "equipment": "Klimmzugstange, Kurzhanteln, Kettlebells, Gartenstuhl, Laufschuhe",
    "cooldown": "jeden-tag",
-   "note": "30 Jumping Jacks, World's Greatest Stretch dynamisch – 30 Sek. je Seite, 10 Air Squats, 6 Reverse Lunges je Seite, 10 Glute Bridges, 10 Hip Hinges ohne Gewicht, 3 lockere Chin-ups",
+   "note": "30 Jumping Jacks, World's Greatest Stretch dynamisch – 30 Sek. je Seite, 10 Air Squats, 6 Reverse Lunges je Seite, 10 Glute Bridges, 10 Hip Hinges ohne Gewicht – Po nach hinten schieben und Rücken ruhig halten, 30 Sek. Prone Cobra, 3 lockere Chin-ups",
    "groupNames": {
-    "B": "Arm-Superset",
-    "C": "Core & Posture"
+    "A": "Superset",
+    "B": "Superset",
+    "C": "Arme & Schulter"
    },
    "exercises": [
     {
@@ -284,35 +269,8 @@
      "sets": 3,
      "repsMin": 5,
      "repsMax": 8,
-     "rest": 75
-    },
-    {
-     "name": "Walking Lunges",
-     "sets": 3,
-     "repsMin": 10,
-     "repsMax": 10,
-     "weight": 7.5,
-     "weights": [
-      7.5,
-      12.5,
-      15
-     ],
-     "rest": 75,
-     "hint": "Je Seite · Gewicht pro Kurzhantel"
-    },
-    {
-     "name": "Romanian Deadlifts",
-     "sets": 3,
-     "repsMin": 10,
-     "repsMax": 10,
-     "weight": 7.5,
-     "weights": [
-      7.5,
-      12.5,
-      15
-     ],
-     "rest": 90,
-     "hint": "3 Sek. absenken, Rücken neutral · Start mit 7,5 kg, Rückenreaktion beobachten – bei Bedarf in der App schwerer"
+     "group": "A",
+     "rest": 0
     },
     {
      "name": "Goblet Tempo Squat",
@@ -324,8 +282,34 @@
       12,
       16
      ],
-     "rest": 75,
+     "group": "A",
+     "rest": 90,
      "hint": "3 Sek. absenken"
+    },
+    {
+     "name": "Hip Thrusts",
+     "sets": 3,
+     "repsMin": 10,
+     "repsMax": 15,
+     "weight": 16,
+     "weights": [
+      12,
+      15,
+      16
+     ],
+     "group": "B",
+     "rest": 0,
+     "hint": "Auf dem Boden: Rücken liegt, Füße aufgestellt, Kettlebell auf der Hüfte · Becken nach oben drücken, Rippen unten, kein Hohlkreuz · oben 1 Sek. halten · bei 16 kg × 15 sauber: einbeinig"
+    },
+    {
+     "name": "Feet-elevated Push-ups",
+     "type": "bodyweight",
+     "sets": 3,
+     "repsMin": 8,
+     "repsMax": 15,
+     "group": "B",
+     "rest": 90,
+     "hint": "Füße auf dem Gartenstuhl · bei 3×15 sauber: 3 Sek. absenken · danach Archer Push-ups"
     },
     {
      "name": "DB Curls",
@@ -338,7 +322,7 @@
       12.5,
       15
      ],
-     "group": "B",
+     "group": "C",
      "rest": 0,
      "hint": "Gewicht pro Kurzhantel"
     },
@@ -355,55 +339,52 @@
       15,
       16
      ],
-     "group": "B",
-     "rest": 60,
-     "hint": "Overhead Triceps Extension, 12-kg-Kettlebell – Gewicht beim ersten Training überprüfen"
-    },
-    {
-     "name": "Windshield Wipers",
-     "type": "bodyweight",
-     "sets": 2,
-     "repsMin": 8,
-     "repsMax": 10,
      "group": "C",
      "rest": 0,
-     "hint": "Je Seite"
+     "hint": "Halb kniend (ein Knie am Boden), Po fest, Rippen unten · 12-kg-Kettlebell"
     },
     {
-     "name": "Side Plank",
+     "name": "Seitheben",
+     "sets": 3,
+     "repsMin": 12,
+     "repsMax": 15,
+     "weight": 7.5,
+     "weights": [
+      7.5,
+      12.5,
+      15
+     ],
+     "group": "C",
+     "rest": 60,
+     "hint": "Gewicht pro Kurzhantel"
+    },
+    {
+     "name": "Lockerer Lauf",
      "type": "bodyweight",
      "unit": "sec",
-     "sets": 2,
-     "repsMin": 30,
-     "repsMax": 30,
-     "group": "C",
+     "sets": 1,
+     "repsMin": 900,
+     "repsMax": 900,
      "rest": 0,
-     "hint": "Je Seite"
-    },
-    {
-     "name": "Bird Dogs",
-     "type": "bodyweight",
-     "sets": 2,
-     "repsMin": 8,
-     "repsMax": 8,
-     "group": "C",
-     "rest": 45,
-     "hint": "Je Seite"
+     "hint": "15 Min. im Sprechtempo – ganze Sätze müssen gehen · in der Oura-App als Live-Aktivität ‚Laufen' mit GPS starten · Fortschritt = mehr Strecke in gleicher Zeit, nicht länger laufen",
+     "cardio": true
     }
    ]
   },
   {
    "id": "Fr",
-   "name": "Freitag – Athletic Full Body",
-   "focus": "Athletic Full Body",
-   "subtitle": "Flow · Pump · Dynamik · Conditioning",
-   "equipment": "Klimmzugstange, Kurzhanteln, Kettlebells",
+   "name": "Freitag – Athletic Full Body + Conditioning",
+   "focus": "Athletic Full Body + Conditioning",
+   "subtitle": "Flow · Pump · Dynamik · Conditioning-Circuit",
+   "equipment": "Klimmzugstange, Kurzhanteln, Kettlebells, Kettlebell-Griffe, Gartenstuhl",
    "cooldown": "durch-und-durch",
-   "note": "30 Skipping Jumps, 30 Jumping Jacks, 20 Mountain Climbers, World's Greatest Stretch dynamisch – 20 Sek. je Seite, High Side Plank Hold – 10 Sek. je Seite, 10 Air Squats, 3 lockere Pull-ups, 5 leichte Thrusters",
+   "note": "30 Skipping Jumps, 30 Jumping Jacks, 20 Mountain Climbers, World's Greatest Stretch dynamisch – 20 Sek. je Seite, High Side Plank Hold – 10 Sek. je Seite, 30 Sek. Prone Cobra, 10 Air Squats, 3 lockere Pull-ups, 5 leichte Thrusters",
    "groupNames": {
-    "A": "Strength Circuit",
+    "A": "Oberkörper-Circuit",
     "B": "Athletic Circuit",
-    "C": "Core, Pump & Carry"
+    "C": "Arme",
+    "D": "Carry & Rücken",
+    "E": "Conditioning-Circuit"
    },
    "exercises": [
     {
@@ -423,7 +404,22 @@
      "repsMax": 15,
      "group": "A",
      "rest": 0,
-     "hint": "Auf KB-Griffen"
+     "hint": "Auf KB-Griffen · bei 3×15 sauber: 3 Sek. absenken + 1 Sek. Pause unten · danach mit Gewichtsweste"
+    },
+    {
+     "name": "Einarmiges Rudern",
+     "sets": 3,
+     "repsMin": 10,
+     "repsMax": 15,
+     "weight": 16,
+     "weights": [
+      12,
+      15,
+      16
+     ],
+     "group": "A",
+     "rest": 75,
+     "hint": "Je Seite · Ausfallschritt, freie Hand auf dem Gartenstuhl oder dem vorderen Oberschenkel abstützen, Rücken gerade · oben 1 Sek. halten, 3 Sek. ablassen"
     },
     {
      "name": "DB Thrusters",
@@ -434,21 +430,6 @@
      "weights": [
       7.5,
       12.5
-     ],
-     "group": "A",
-     "rest": 75,
-     "hint": "Gewicht pro Kurzhantel"
-    },
-    {
-     "name": "DB Rows",
-     "sets": 3,
-     "repsMin": 12,
-     "repsMax": 15,
-     "weight": 15,
-     "weights": [
-      7.5,
-      12.5,
-      15
      ],
      "group": "B",
      "rest": 0,
@@ -485,7 +466,7 @@
     },
     {
      "name": "Hammer Curls",
-     "sets": 2,
+     "sets": 3,
      "repsMin": 12,
      "repsMax": 15,
      "weight": 7.5,
@@ -499,23 +480,14 @@
      "hint": "Gewicht pro Kurzhantel"
     },
     {
-     "name": "Hanging Knee Raises",
+     "name": "Enge Push-ups",
      "type": "bodyweight",
-     "sets": 2,
-     "repsMin": 10,
-     "repsMax": 12,
+     "sets": 3,
+     "repsMin": 8,
+     "repsMax": 15,
      "group": "C",
-     "rest": 0
-    },
-    {
-     "name": "Plank Leg Lifts",
-     "type": "bodyweight",
-     "sets": 2,
-     "repsMin": 10,
-     "repsMax": 10,
-     "group": "C",
-     "rest": 0,
-     "hint": "Je Seite"
+     "rest": 60,
+     "hint": "Hände schulterbreit, Ellbogen eng am Körper · Trizeps und Brust"
     },
     {
      "name": "Farmer Carry",
@@ -528,19 +500,50 @@
       12,
       16
      ],
-     "group": "C",
+     "group": "D",
      "rest": 0,
-     "hint": "2 × 16 kg · Gewicht pro Kettlebell"
+     "hint": "2 × 16 kg · Gewicht pro Kettlebell · aufrecht, Bauch fest"
     },
     {
      "name": "Prone Cobra",
      "type": "bodyweight",
      "unit": "sec",
      "sets": 2,
-     "repsMin": 45,
+     "repsMin": 40,
      "repsMax": 45,
-     "group": "C",
-     "rest": 60
+     "group": "D",
+     "rest": 45,
+     "hint": "Bauchlage, Brust und Arme leicht anheben, Daumen nach außen drehen, Blick zum Boden"
+    },
+    {
+     "name": "Burpees",
+     "type": "bodyweight",
+     "sets": 4,
+     "repsMin": 8,
+     "repsMax": 12,
+     "group": "E",
+     "rest": 0,
+     "hint": "Brust zum Boden, oben springen · die Runde ohne Pause durchziehen"
+    },
+    {
+     "name": "Air Squats",
+     "type": "bodyweight",
+     "sets": 4,
+     "repsMin": 15,
+     "repsMax": 20,
+     "group": "E",
+     "rest": 0,
+     "hint": "Zügig, volle Tiefe"
+    },
+    {
+     "name": "Sit-ups",
+     "type": "bodyweight",
+     "sets": 4,
+     "repsMin": 12,
+     "repsMax": 15,
+     "group": "E",
+     "rest": 30,
+     "hint": "Wie bei Aphrodite · nach jeder Runde 30 Sek. Pause"
     }
    ]
   }

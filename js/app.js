@@ -3,14 +3,14 @@ import * as sync from './sync.js';
 import {
   normalizePlan, normalizeHistory, historyFor, suggest, describePerf, records, newRecords, volume, nextDay,
   weekStart, weeklyStats, streak, fmtNum, fmtDuration, epley, topWeight, unitLabel, nextOpen, supersetNext,
-  nextWeight, prevWeight, rirSummary, fmtRir, planDayFor, sameDay, testStatus, testHistory, testDelta,
+  nextWeight, prevWeight, rirSummary, fmtRir, secTxt, planDayFor, sameDay, testStatus, testHistory, testDelta,
   fmtTestValue, fmtTime, insights, weekProgress, estimateMinutes, blocks, parseWarmup,
   normalizeLibrary, applyEdits, alternativesFor, fromLibrary, expandCooldown, activityFor, blockStatus,
   buildFlow, stepPhase, testSequence, splitDeltas,
 } from './logic.js';
 import { lineChart, barChart } from './charts.js';
 
-export const APP_VERSION = '4.2.0';
+export const APP_VERSION = '4.3.0';
 
 const $app = document.getElementById('app');
 const $tabbar = document.getElementById('tabbar');
@@ -174,7 +174,7 @@ function weekStrip(sel) {
 function exLine(cfg) {
   const s = suggest(cfg, historyFor(S.sessions, cfg.key));
   const up = s.status === 'up' && cfg.type !== 'bodyweight';
-  return `<div class="exl"><span class="nm">${esc(cfg.name)}</span><span class="vv ${up ? 'up' : ''}">${cfg.sets} × ${s.reps}${cfg.unit === 'sec' ? ' s' : ''}${cfg.type === 'bodyweight' && !s.weight ? '' : ` · ${fmtNum(s.weight)} kg`}${up ? ' ↑' : ''}</span></div>`;
+  return `<div class="exl"><span class="nm">${esc(cfg.name)}</span><span class="vv ${up ? 'up' : ''}">${cfg.sets} × ${cfg.unit === 'sec' ? secTxt(s.reps) : s.reps}${cfg.type === 'bodyweight' && !s.weight ? '' : ` · ${fmtNum(s.weight)} kg`}${up ? ' ↑' : ''}</span></div>`;
 }
 
 function warmupSection(note, open = false) {
@@ -310,7 +310,7 @@ function startTraining(dayId) {
       const hist = historyFor(S.sessions, cfg.key);
       const sg = suggest(cfg, hist);
       return {
-        key: cfg.key, name: cfg.name, type: cfg.type, unit: cfg.unit, group: cfg.group, cfg, note: '', suggestion: sg,
+        key: cfg.key, name: cfg.name, type: cfg.type, unit: cfg.unit, group: cfg.group, cardio: cfg.cardio, cfg, note: '', suggestion: sg,
         last: hist[0] ? { date: hist[0].date, text: [describePerf(hist[0], cfg.type, cfg.unit), rirSummary(hist[0])].filter(Boolean).join(' · '), note: hist[0].note || '' } : null,
         sets: Array.from({ length: cfg.sets }, () => ({ weight: sg.weight, reps: sg.reps, done: false })),
       };
@@ -559,7 +559,7 @@ async function saveSession() {
     feeling: d.feeling || null, rpe: d.rpe || null, note: d.note,
     cooldown: d.flow && d.dayCooldown ? { id: d.dayCooldown, name: cdById(d.dayCooldown)?.name || '', completed: d.flow.steps.some((x) => x.type === 'cool') }
       : d.cooldown ? { id: d.cooldown.id, name: d.cooldown.name, completed: !!d.cooldown.completed } : null,
-    exercises: d.exercises.map((e) => ({ key: e.key, name: e.name, type: e.type, unit: e.unit || 'reps', note: e.note, sets: e.sets.map(({ weight, reps, rir, done: dn }) => ({ weight, reps, rir: rir ?? null, done: dn })) })),
+    exercises: d.exercises.map((e) => ({ key: e.key, name: e.name, type: e.type, unit: e.unit || 'reps', ...(e.cfg?.cardio ? { cardio: true } : {}), note: e.note, sets: e.sets.map(({ weight, reps, rir, done: dn }) => ({ weight, reps, rir: rir ?? null, done: dn })) })),
   };
   await db.putSession(session);
   await db.delMeta('draft');
@@ -911,6 +911,7 @@ function finishSet(d, s) {
   const st = d.exercises[s.ex].sets[s.set];
   st.done = true;
   saveDraft();
+  if (d.exercises[s.ex].cfg?.cardio) { flowNext(); return; }
   const bg = sheet(`<h3>Wie viele wären noch gegangen?</h3><p class="muted small" style="text-align:center;margin-top:-8px">RIR · ${esc(d.exercises[s.ex].name)}</p>
     <div class="rirseg big">${[0, 1, 2, 3, 4].map((v) => `<button data-s="r" data-v="${v}" class="${st.rir === v ? 'on' : ''}">${v === 4 ? '4+' : v}</button>`).join('')}</div>
     <button class="btn ghost" data-s="skip">Überspringen</button>`, {
@@ -998,12 +999,12 @@ function viewPlayer() {
     d.idx = s.ex;
     const isW = ex.type !== 'bodyweight' || st.weight > 0;
     const up = sg.status === 'up' && ex.type !== 'bodyweight';
-    body = `<div class="eyebrow">${s.block ? `${esc(s.block)} · Runde ${s.round} von ${s.rounds}` : `Satz ${s.round} von ${s.rounds}`}${st.done ? ' · erledigt ✓' : ''}</div>
+    body = `<div class="eyebrow">${s.block ? `${esc(s.block)} · Runde ${s.round} von ${s.rounds}` : cfg.cardio ? (s.rounds > 1 ? `Ausdauer · Intervall ${s.round} von ${s.rounds}` : 'Ausdauer') : `Satz ${s.round} von ${s.rounds}`}${st.done ? ' · erledigt ✓' : ''}</div>
       <div class="fltitle">${esc(ex.name)}</div>
-      <div class="flchips"><span class="badge ${up ? 'up' : sg.status === 'down' ? 'down' : ''}">${up ? '↑ ' : ''}Ziel ${sg.reps}${ex.unit === 'sec' ? ' s' : ' Wdh.'}${ex.type === 'bodyweight' && !sg.weight ? '' : ` · ${fmtNum(sg.weight)} kg`}</span>${st.rir != null && st.done ? `<span class="badge">RIR ${fmtRir(st.rir)}</span>` : ''}</div>
-      ${s.timed ? `${timerBlock(d, s, stepSec(d, s))}${!t ? stepperRow('reps', st.reps, 'Sekunden') : ''}${isW && !t ? stepperRow('weight', st.weight, cfg.weights?.length ? 'kg · deine Gewichte' : 'kg') : ''}`
+      <div class="flchips"><span class="badge ${up ? 'up' : sg.status === 'down' ? 'down' : ''}">${up ? '↑ ' : ''}${cfg.cardio ? `${secTxt(st.reps)} ${/locker|einlauf/i.test(ex.name) ? 'locker' : 'hart'}` : `Ziel ${ex.unit === 'sec' ? secTxt(sg.reps) : `${sg.reps} Wdh.`}${ex.type === 'bodyweight' && !sg.weight ? '' : ` · ${fmtNum(sg.weight)} kg`}`}</span>${st.rir != null && st.done ? `<span class="badge">RIR ${fmtRir(st.rir)}</span>` : ''}</div>
+      ${s.timed ? `${timerBlock(d, s, stepSec(d, s))}${!t ? stepperRow('reps', st.reps, 'Dauer', true) : ''}${isW && !t ? stepperRow('weight', st.weight, cfg.weights?.length ? 'kg · deine Gewichte' : 'kg') : ''}`
     : `${isW ? stepperRow('weight', st.weight, ex.type === 'bodyweight' ? 'Zusatzgewicht kg' : 'kg pro Hantel') : ''}${stepperRow('reps', st.reps, 'Wiederholungen')}`}
-      <div class="card small flmem">${ex.last ? `Letztes Mal: <b>${esc(ex.last.text)}</b>` : 'Erstes Mal – Startwerte aus dem Plan'}${cfg.hint ? `<div class="muted" style="margin-top:4px">${esc(cfg.hint)}</div>` : ''}</div>`;
+      <div class="card small flmem">${cfg.cardio ? `<b>${esc(sg.text)}</b>` : ex.last ? `Letztes Mal: <b>${esc(ex.last.text)}</b>` : 'Erstes Mal – Startwerte aus dem Plan'}${cfg.hint ? `<div class="muted" style="margin-top:4px">${esc(cfg.hint)}</div>` : ''}</div>`;
     const main = s.timed
       ? (!t ? '<button class="btn pill primary" data-a="flowStart">Start</button>'
         : t.mode === 'paused' ? '<button class="btn pill primary" data-a="flowResume">Weiter</button>' : '<button class="btn pill primary" data-a="flowPause">Pause</button>')
@@ -1012,7 +1013,7 @@ function viewPlayer() {
   } else if (s.type === 'rest') {
     const n = steps.slice(i + 1).find((x) => x.type !== 'rest');
     let nx = '';
-    if (n?.type === 'set') { const e = d.exercises[n.ex], st = e.sets[n.set]; nx = `<b>${esc(e.name)}</b>${n.block ? ` · Runde ${n.round} von ${n.rounds}` : ` · Satz ${n.round} von ${n.rounds}`}<br>${e.type === 'bodyweight' && !st.weight ? '' : `${fmtNum(st.weight)} kg × `}${st.reps}${e.unit === 'sec' ? ' s' : ''}`; }
+    if (n?.type === 'set') { const e = d.exercises[n.ex], st = e.sets[n.set]; nx = `<b>${esc(e.name)}</b>${n.block ? ` · Runde ${n.round} von ${n.rounds}` : ` · ${e.cfg?.cardio ? 'Intervall' : 'Satz'} ${n.round} von ${n.rounds}`}<br>${e.type === 'bodyweight' && !st.weight ? '' : `${fmtNum(st.weight)} kg × `}${e.unit === 'sec' ? secTxt(st.reps) : st.reps}`; }
     else if (n) nx = `<b>${esc(stepLabel(d, n))}</b>`;
     body = `<div class="eyebrow">Pause</div><div class="fltitle">Durchatmen</div>
       ${timerBlock(d, s, s.sec)}
@@ -1026,9 +1027,9 @@ function viewPlayer() {
   return `${head}<div class="flbody">${body}</div><div class="cta flcta">${nextLine}<div class="cta2 ${one ? 'one' : ''}" style="position:static;margin:0 auto;max-width:520px">${one ? cta.slice(13) : cta}</div></div>`;
 }
 
-function stepperRow(field, value, label) {
+function stepperRow(field, value, label, isTime = false) {
   return `<div class="flstep"><button data-a="flowStep" data-f="${field}" data-v="-1" aria-label="weniger">−</button>
-    <button class="flval" data-a="flowEdit" data-f="${field}"><span class="num">${fmtNum(value)}</span><small>${esc(label)}</small></button>
+    <button class="flval" data-a="flowEdit" data-f="${field}"><span class="num">${isTime ? secTxt(value) : fmtNum(value)}</span><small>${esc(label)}</small></button>
     <button data-a="flowStep" data-f="${field}" data-v="1" aria-label="mehr">+</button></div>`;
 }
 
@@ -1054,7 +1055,7 @@ function flowStepValue(field, dir) {
   const d = S.draft, s = stepAt(d, d.flow.i), ex = d.exercises[s.ex], st = ex.sets[s.set];
   let v = st[field];
   if (field === 'weight') v = ex.cfg.weights?.length ? (dir > 0 ? nextWeight(ex.cfg, v) : prevWeight(ex.cfg, v)) ?? v : Math.max(0, Math.round((v + dir * (ex.cfg.increment || 2.5)) * 100) / 100);
-  else v = Math.max(1, v + dir * (ex.unit === 'sec' ? 5 : 1));
+  else v = Math.max(1, v + dir * (ex.cfg.cardio ? 30 : ex.unit === 'sec' ? 5 : 1));
   // gilt auch für die folgenden, noch offenen Sätze dieser Übung
   ex.sets.forEach((x, j) => { if (j === s.set || (j > s.set && !x.done)) x[field] = v; });
   saveDraft(); render();

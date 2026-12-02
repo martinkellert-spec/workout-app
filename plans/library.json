@@ -1,5 +1,5 @@
 {
- "version": 3,
+ "version": 4,
  "note": "Übungsbibliothek für das Home-Gym: Klimmzugstange, Kurzhanteln 7,5/12,5/15 kg, Kettlebells 12/16 kg, Sofa/Bank. patterns = Bewegungsmuster für passende Alternativen.",
  "exercises": [
   {
@@ -1384,6 +1384,105 @@
    "repsMin": 8,
    "repsMax": 12,
    "hint": "Im Hang nur die Schulterblätter nach unten ziehen"
+  },
+  {
+   "name": "Split Squats",
+   "muscles": [
+    "Beine",
+    "Po"
+   ],
+   "patterns": [
+    "knee"
+   ],
+   "equipment": "Kurzhanteln",
+   "type": "weight",
+   "repsMin": 8,
+   "repsMax": 12,
+   "weight": 12.5,
+   "weights": [
+    7.5,
+    12.5,
+    15
+   ],
+   "hint": "Je Seite · beide Füße am Boden, hinteres Knie bis knapp über den Boden · Gewicht pro Kurzhantel"
+  },
+  {
+   "name": "Air Squats",
+   "muscles": [
+    "Beine",
+    "Kondition"
+   ],
+   "patterns": [
+    "knee",
+    "cond"
+   ],
+   "equipment": "Körpergewicht",
+   "type": "bodyweight",
+   "repsMin": 15,
+   "repsMax": 20,
+   "hint": "Zügig, volle Tiefe"
+  },
+  {
+   "name": "Sit-ups",
+   "muscles": [
+    "Core"
+   ],
+   "patterns": [
+    "core-flex"
+   ],
+   "equipment": "Körpergewicht",
+   "type": "bodyweight",
+   "repsMin": 12,
+   "repsMax": 20,
+   "hint": "Kontrolliert hoch und runter"
+  },
+  {
+   "name": "Einlaufen",
+   "muscles": [
+    "Ausdauer"
+   ],
+   "patterns": [
+    "run"
+   ],
+   "equipment": "Laufschuhe",
+   "type": "bodyweight",
+   "unit": "sec",
+   "cardio": true,
+   "repsMin": 180,
+   "repsMax": 180,
+   "hint": "Locker traben"
+  },
+  {
+   "name": "4×4 Intervalle",
+   "muscles": [
+    "Ausdauer"
+   ],
+   "patterns": [
+    "run"
+   ],
+   "equipment": "Laufschuhe",
+   "type": "bodyweight",
+   "unit": "sec",
+   "cardio": true,
+   "repsMin": 240,
+   "repsMax": 240,
+   "hint": "4 Min. hart (nur noch einzelne Worte), 3 Min. locker traben"
+  },
+  {
+   "name": "Lockerer Lauf",
+   "muscles": [
+    "Ausdauer"
+   ],
+   "patterns": [
+    "run"
+   ],
+   "equipment": "Laufschuhe",
+   "type": "bodyweight",
+   "unit": "sec",
+   "cardio": true,
+   "repsMin": 900,
+   "repsMax": 900,
+   "hint": "Sprechtempo – ganze Sätze müssen gehen"
   }
  ]
 }

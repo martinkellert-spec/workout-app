@@ -63,7 +63,7 @@ t('Plan ohne Tage → Fehler', () => { let ok = false; try { L.normalizePlan({})
 t('Equipment: nächstes verfügbares Gewicht', () => { const c = { ...cfg, weights: [7.5, 12.5, 15] }; const s = L.suggest(c, [perf(7.5, [12, 12, 12])]); eq([s.weight, s.status], [12.5, 'up']); });
 t('Equipment: schwerstes erreicht → max', () => { const c = { ...cfg, weights: [7.5, 12.5, 15] }; const s = L.suggest(c, [perf(15, [12, 12, 12])]); eq([s.weight, s.reps, s.status], [15, 12, 'max']); });
 t('Körpergewicht: obere Grenze → max', () => { const s = L.suggest({ ...cfg, type: 'bodyweight', repsMax: 6 }, [perf(0, [6, 6, 6])]); eq(s.status, 'max'); });
-t('Sekunden in describePerf', () => eq(L.describePerf(perf(0, [45, 45, 45]), 'bodyweight', 'sec'), '3 × 45 s · Körpergew.'));
+t('Sekunden in describePerf', () => eq(L.describePerf(perf(0, [45, 45, 45]), 'bodyweight', 'sec'), '3 × 45 s'));
 t('rest: fehlt → null, 0 bleibt 0', () => {
   const p = L.normalizePlan({ days: [{ exercises: [{ name: 'X' }, { name: 'Y', rest: 0 }] }] });
   eq([p.days[0].exercises[0].rest, p.days[0].exercises[1].rest], [null, 0]);
@@ -250,6 +250,14 @@ t('Aphrodite-Schritte und Zwischenzeiten', () => {
   const r = L.splitDeltas(cur, prev);
   eq(r.steps.map((x) => x.delta), [-20, 10, null]);
   eq(r.exercises.map((e) => [e.exercise, e.sec, e.delta]), [['Burpees', 330, 130], ['Squats', 110, 10]]);
+});
+
+t('Läufe: Zeitformat, kein Steigerungsvorschlag', () => {
+  eq(L.describePerf(perf(0, [240, 240, 240, 240]), 'bodyweight', 'sec'), '4 × 4:00');
+  eq(L.secTxt(900), '15:00');
+  const plan = L.normalizePlan({ days: [{ exercises: [{ name: '4×4 Intervalle', type: 'bodyweight', unit: 'sec', cardio: true, sets: 4, reps: 240 }] }] });
+  const cfg = plan.days[0].exercises[0];
+  eq([cfg.cardio, L.suggest(cfg, [perf(0, [240, 240, 240, 240])]).status, L.suggest(cfg, []).reps], [true, 'cardio', 240]);
 });
 
 out.insertAdjacentHTML('afterbegin', `<h2 id="summary" class="${fail ? 'fail' : 'ok'}">${pass} bestanden, ${fail} fehlgeschlagen</h2>`);
