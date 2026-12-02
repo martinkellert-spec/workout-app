@@ -10,7 +10,7 @@ import {
 } from './logic.js';
 import { lineChart, barChart } from './charts.js';
 
-export const APP_VERSION = '4.3.0';
+export const APP_VERSION = '4.3.1';
 
 const $app = document.getElementById('app');
 const $tabbar = document.getElementById('tabbar');
@@ -73,16 +73,69 @@ function beep() {
     o.start(audio.currentTime + t); o.stop(audio.currentTime + t + 0.2);
   });
 }
-let wakeLock;
-async function keepAwake(on) {
+// ---------- Display wach halten (Wake Lock, sonst stummes Mini-Video) ----------
+let wakeLock = null, awakeWanted = false, awakeVideo = null, awakeWarned = false, awakeLastTry = 0;
+const AWAKE_TXT = { wakelock: 'Wake Lock aktiv', video: 'Video-Ersatz aktiv', failed: 'nicht verfügbar' };
+function setAwakeStatus(v) {
+  S.awakeStatus = v;
+  try { localStorage.setItem('awakeStatus', JSON.stringify({ v, at: Date.now() })); } catch { /* egal */ }
+}
+function awakeOk() { return (wakeLock && !wakeLock.released) || (awakeVideo && !awakeVideo.paused); }
+async function startAwakeVideo() {
   try {
-    if (on && !wakeLock && 'wakeLock' in navigator) {
+    if (!awakeVideo) {
+      const m = await import('./nosleep-media.js');
+      const v = document.createElement('video');
+      v.setAttribute('playsinline', ''); v.setAttribute('muted', ''); v.muted = true; v.loop = true;
+      v.setAttribute('aria-hidden', 'true');
+      v.style.cssText = 'position:fixed;width:1px;height:1px;opacity:0.01;pointer-events:none;left:0;top:0';
+      v.innerHTML = `<source src="${m.webm}" type="video/webm"><source src="${m.mp4}" type="video/mp4">`;
+      // iOS: Video nie ans Ende laufen lassen
+      v.addEventListener('timeupdate', () => { if (v.currentTime > 0.5) v.currentTime = Math.random(); });
+      document.body.appendChild(v);
+      awakeVideo = v;
+    }
+    await awakeVideo.play();
+    return !awakeVideo.paused;
+  } catch { return false; }
+}
+/** Lock (neu) anfordern, wenn er gewollt ist und gerade fehlt */
+async function ensureAwake() {
+  if (!awakeWanted || document.visibilityState !== 'visible' || awakeOk()) return;
+  awakeLastTry = Date.now();
+  if ('wakeLock' in navigator) {
+    try {
       wakeLock = await navigator.wakeLock.request('screen');
       wakeLock.addEventListener('release', () => { wakeLock = null; });
-    } else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
-  } catch { /* nicht unterstützt */ }
+      awakeVideo?.pause();
+      setAwakeStatus('wakelock');
+      return;
+    } catch { wakeLock = null; }
+  }
+  if (await startAwakeVideo()) { setAwakeStatus('video'); return; }
+  setAwakeStatus('failed');
+  if (!awakeWarned) { awakeWarned = true; toast('Display kann nicht wach bleiben – Stromsparmodus aus oder „Automatische Sperre“ hochsetzen'); }
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.draft) keepAwake(true); });
+async function keepAwake(on) {
+  awakeWanted = on;
+  if (on) { await ensureAwake(); return; }
+  awakeWarned = false;
+  try { await wakeLock?.release(); } catch { /* egal */ }
+  wakeLock = null;
+  awakeVideo?.pause();
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && (S.draft || S.testDraft) && /^#\/(train|test)/.test(location.hash)) keepAwake(true);
+});
+// Jeder Tipp ist eine Nutzer-Geste: dort darf iOS auch das Video starten
+document.addEventListener('pointerdown', () => { if (awakeWanted && !awakeOk()) ensureAwake(); }, { passive: true });
+
+function awakeInfo() {
+  let last = null;
+  try { last = JSON.parse(localStorage.getItem('awakeStatus') || 'null'); } catch { /* egal */ }
+  if (!last) return 'Display wach halten: wird beim nächsten Training geprüft';
+  return `Display wach halten: ${AWAKE_TXT[last.v] || last.v} (${new Date(last.at).toLocaleString('de-DE', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })})`;
+}
 
 // ---------- Daten laden ----------
 async function load() {
@@ -406,6 +459,7 @@ function viewTrainLegacy() {
 
 // Timer & Trainingsdauer – alle 250 ms aktualisieren (berechnet aus Zeitstempeln, läuft also auch nach Standby korrekt)
 function tick() {
+  if (awakeWanted && Date.now() - awakeLastTry > 15000 && !awakeOk()) ensureAwake();
   const d = S.draft;
   const el = document.getElementById('elapsed');
   if (el && !d && S.testDraft) { const m = Math.floor((Date.now() - S.testDraft.startedAt) / 60000); el.textContent = `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; }
@@ -1484,7 +1538,7 @@ function viewSettings() {
     <button class="btn" data-a="export">Backup exportieren</button>
     <button class="btn" data-a="importBackup">Backup-Datei wiederherstellen</button>
     <h2>Info</h2>
-    <div class="card small muted">Version ${APP_VERSION} · ${done().length} Trainings gespeichert</div>
+    <div class="card small muted">Version ${APP_VERSION} · ${done().length} Trainings gespeichert<br>${awakeInfo()}</div>
     <button class="btn danger" data-a="wipe">Alle Daten löschen</button>`;
 }
 
@@ -1970,5 +2024,5 @@ function registerSW() {
   refreshReview();
   autoUpdateMyPlan();
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshReview(); });
-  if (S.draft && location.hash.startsWith('#/train')) keepAwake(true);
+  if ((S.draft && location.hash.startsWith('#/train')) || (S.testDraft && location.hash.startsWith('#/test'))) keepAwake(true);
 })();
