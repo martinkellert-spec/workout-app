@@ -6,15 +6,15 @@ import {
   nextWeight, prevWeight, rirSummary, fmtRir, secTxt, planDayFor, sameDay, testStatus, testHistory, testDelta,
   fmtTestValue, fmtTime, insights, weekProgress, estimateMinutes, blocks, parseWarmup,
   normalizeLibrary, applyEdits, alternativesFor, fromLibrary, expandCooldown, activityFor, blockStatus,
-  buildFlow, stepPhase, testSequence, splitDeltas,
+  buildFlow, stepPhase, testSequence, splitDeltas, dateKey, validateChange,
 } from './logic.js';
 import { lineChart, barChart } from './charts.js';
 
-export const APP_VERSION = '4.3.1';
+export const APP_VERSION = '4.4.0';
 
 const $app = document.getElementById('app');
 const $tabbar = document.getElementById('tabbar');
-const S = { basePlan: null, edits: {}, lib: null, daySwap: null, planArchive: [], libMuscle: '', libQuery: '', calOffset: 0, selDate: null, review: null, testDraft: null, plan: null, sessions: [], draft: null, settings: { restDefault: 90 }, pickDay: null, histTab: 'sessions' };
+const S = { basePlan: null, edits: {}, lib: null, daySwap: null, planArchive: [], libMuscle: '', libQuery: '', calOffset: 0, selDate: null, review: null, testDraft: null, dayLog: {}, coachAnswers: {}, inbox: null, plan: null, sessions: [], draft: null, settings: { restDefault: 90 }, pickDay: null, histTab: 'sessions' };
 
 const val = (id) => document.getElementById(id)?.value || '';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -153,6 +153,9 @@ async function load() {
   S.sync = await sync.getConfig();
   S.review = (await db.getMeta('review')) || null;
   S.testDraft = (await db.getMeta('testDraft')) || null;
+  S.dayLog = (await db.getMeta('dayLog')) || {};
+  S.coachAnswers = (await db.getMeta('coachAnswers')) || {};
+  S.inbox = (await db.getMeta('coachInbox')) || null;
 }
 const saveDraft = () => db.setMeta('draft', S.draft);
 
@@ -310,16 +313,134 @@ function dayCard(sel) {
   return dayDetail(day, sel);
 }
 
-function insightsBlock() {
-  const items = insights(S.plan, S.sessions);
+// ---------- Hinweise: Tagesnotiz, Coach, Regeln ----------
+const PAIN_TXT = ['keine Beschwerden', 'leichte Beschwerden', 'spürbare Beschwerden', 'starke Beschwerden'];
+function noteSummary(log) {
+  if (!log) return '';
+  if (log.skipped) return `Bewusst ausgelassen${log.reason ? ` · ${log.reason}` : ''}`;
+  const parts = [];
+  if (log.sleep) parts.push(`Schlaf ${log.sleep}/5`);
+  if (log.energy) parts.push(`Energie ${log.energy}/5`);
+  if (log.pain != null) parts.push(PAIN_TXT[log.pain]);
+  if (log.text) parts.push(log.text.length > 70 ? `${log.text.slice(0, 70)}…` : log.text);
+  return parts.join(' · ');
+}
+function noteCard(sel) {
+  const log = S.dayLog[dateKey(sel)];
+  const today = sameDay(sel, Date.now());
+  const label = today ? 'Notiz für heute' : `Notiz · ${new Date(sel).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' })}`;
+  return `<button class="card tap notecard" data-a="dayNote" data-t="${dayStart(sel)}"><div class="row"><div class="grow">
+    <div class="eyebrow">${label}</div>
+    <div class="small ${log ? '' : 'muted'}" style="margin-top:4px">${log ? esc(noteSummary(log)) : 'Wie geht’s dir? Schlaf, Energie, Beschwerden – der Coach liest mit.'}</div>
+  </div><span class="chev"></span></div></button>`;
+}
+/** Offene Einträge aus coach/inbox.json (beantwortete und ungültige Vorschläge ausgeblendet) */
+function openCoachItems() {
+  return (S.inbox?.items || []).filter((i) => i && i.id && i.text && !S.coachAnswers[i.id])
+    .filter((i) => i.type !== 'proposal' || validateChange(S.plan, i.change, S.lib));
+}
+function coachCard(i) {
+  const kind = { question: 'Frage', proposal: 'Vorschlag', message: 'Nachricht' }[i.type] || 'Nachricht';
+  let btns;
+  if (i.type === 'proposal') {
+    btns = `<button class="btn pill primary" data-a="coachApply" data-id="${esc(i.id)}">Übernehmen</button><button class="btn pill glass" data-a="coachAns" data-id="${esc(i.id)}" data-v="abgelehnt">Ablehnen</button>`;
+  } else if (i.type === 'question') {
+    const opts = Array.isArray(i.options) ? i.options.slice(0, 4) : [];
+    btns = opts.map((o) => `<button class="btn pill glass" data-a="coachAns" data-id="${esc(i.id)}" data-v="${esc(o)}">${esc(o)}</button>`).join('')
+      + (i.allowText || !opts.length ? `<button class="btn pill glass" data-a="coachText" data-id="${esc(i.id)}">${opts.length ? 'Eigene Antwort' : 'Antworten'}</button>` : '');
+  } else btns = `<button class="btn pill glass" data-a="coachAns" data-id="${esc(i.id)}" data-v="gelesen">Gelesen</button>`;
+  return `<div class="card coachcard"><div class="eyebrow">Coach · ${kind}</div>
+    <div class="small" style="margin:6px 0 12px">${esc(i.text)}</div><div class="coachbtns">${btns}</div></div>`;
+}
+function insightItem(i) {
+  const act = i.action?.kind === 'missed' && !S.draft && !S.testDraft
+    ? `<div class="coachbtns" style="margin-top:10px">${i.action.dayId ? `<button class="btn pill primary" data-a="missedDo" data-id="${esc(i.action.dayId)}">Heute nachholen</button>` : ''}<button class="btn pill glass" data-a="missedSkip" data-date="${esc(i.action.date)}">Auslassen</button></div>` : '';
+  return `<div class="item"><span class="dot ${i.level}"></span><div class="small" style="flex:1">${esc(i.text)}${act}</div></div>`;
+}
+function insightsBlock(sel = Date.now()) {
+  const items = insights(S.plan, S.sessions, Date.now(), S.dayLog);
   const ts = testStatus(S.plan, S.sessions);
   const rv = S.review;
-  if (!items.length && !rv && !(ts && !ts.due)) return '';
+  const coach = openCoachItems();
   return `<h2>Hinweise</h2>
+    ${noteCard(sel)}
+    ${coach.map(coachCard).join('')}
     ${rv ? `<a class="card tap" href="#/review"><div class="row"><div class="grow"><div class="eyebrow">Wochenreview von Claude</div>
       <div class="small" style="margin-top:4px">${esc(rv.summary || '')}</div></div><span class="chev"></span></div></a>` : ''}
-    ${items.length ? `<div class="list insights">${items.map((i) => `<div class="item"><span class="dot ${i.level}"></span><div class="small" style="flex:1">${esc(i.text)}</div></div>`).join('')}</div>` : ''}
-    ${ts && !ts.due ? `<div class="muted small" style="margin:4px 4px 0">Nächster Leistungstest: ${new Date(ts.dueAt).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' })}</div>` : ''}`;
+    ${items.length ? `<div class="list insights">${items.map(insightItem).join('')}</div>` : ''}
+    ${ts && !ts.due ? `<div class="muted small" style="margin:4px 4px 0">Nächster Leistungstest: ${new Date(ts.dueAt).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' })}</div>` : ''}
+    ${S.inbox?.fetchedAt ? `<div class="muted small" style="margin:4px 4px 0">Coach zuletzt abgefragt ${ago(S.inbox.fetchedAt)} · antwortet abends um 21 Uhr</div>` : ''}`;
+}
+
+// Tagesnotiz speichern (leere Einträge werden entfernt) und sichern
+async function saveDayLog(key, patch) {
+  const v = { ...(S.dayLog[key] || {}), ...patch, at: Date.now() };
+  for (const k of Object.keys(v)) if (v[k] === '' || v[k] == null) delete v[k];
+  if (Object.keys(v).length <= 1) delete S.dayLog[key]; else S.dayLog[key] = v;
+  await db.setMeta('dayLog', S.dayLog);
+  backupSoon();
+}
+function dayNoteSheet(ts) {
+  const key = dateKey(ts), cur = { ...(S.dayLog[key] || {}) };
+  const seg = (field, vals, labels) => `<div class="notelbl">${labels.title}</div><div class="rirseg noteseg" data-f="${field}">${vals.map((v) => `<button data-s="pick" data-f="${field}" data-v="${v}" class="${cur[field] === v ? 'on' : ''}">${v}</button>`).join('')}</div>
+    <div class="notehint"><span>${labels.lo}</span><span>${labels.hi}</span></div>`;
+  const title = sameDay(ts, Date.now()) ? 'Notiz für heute' : new Date(ts).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
+  const bg = sheet(`<h3>${esc(title)}</h3>
+    ${cur.skipped ? `<p class="muted small" style="text-align:center">Bewusst ausgelassen${cur.reason ? ` · ${esc(cur.reason)}` : ''} · <button class="textlink" style="display:inline;margin:0" data-s="unskip">rückgängig</button></p>` : ''}
+    ${seg('sleep', [1, 2, 3, 4, 5], { title: 'Schlaf', lo: 'schlecht', hi: 'super' })}
+    ${seg('energy', [1, 2, 3, 4, 5], { title: 'Energie', lo: 'platt', hi: 'voller Energie' })}
+    ${seg('pain', [0, 1, 2, 3], { title: 'Beschwerden', lo: 'keine', hi: 'stark' })}
+    <textarea id="noteText" placeholder="Was war heute? Stress, Ernährung, Schmerzen, Oura-Werte, Fragen an den Coach …">${esc(cur.text || '')}</textarea>
+    <button class="btn primary" data-s="save">Speichern</button>
+    ${S.dayLog[key] ? '<button class="btn ghost" data-s="clear">Notiz löschen</button>' : ''}`, {
+    pick: (b, root) => {
+      const f = b.dataset.f, v = +b.dataset.v;
+      cur[f] = cur[f] === v ? null : v;
+      root.querySelectorAll(`[data-f="${f}"][data-s="pick"]`).forEach((x) => x.classList.toggle('on', +x.dataset.v === cur[f]));
+    },
+    save: async (b, root) => {
+      cur.text = root.querySelector('#noteText').value.trim();
+      await saveDayLog(key, cur); closeSheet(); toast('Notiz gespeichert'); render();
+    },
+    clear: async () => { delete S.dayLog[key]; await db.setMeta('dayLog', S.dayLog); backupSoon(); closeSheet(); render(); },
+    unskip: async () => { await saveDayLog(key, { skipped: null, reason: null }); closeSheet(); render(); },
+  });
+  return bg;
+}
+function skipSheet(date) {
+  let reason = '';
+  const reasons = ['Krank', 'Keine Zeit', 'Müde / Erholung', 'Beschwerden', 'Reise'];
+  sheet(`<h3>Einheit bewusst auslassen</h3><p class="muted small" style="text-align:center;margin-top:-6px">Der Coach sieht den Grund im nächsten Review.</p>
+    <div class="coachbtns" style="justify-content:center;margin-bottom:12px">${reasons.map((r) => `<button class="chip" data-s="r" data-v="${esc(r)}">${esc(r)}</button>`).join('')}</div>
+    <textarea id="skipText" placeholder="Optional: mehr dazu …" style="min-height:70px"></textarea>
+    <button class="btn primary" data-s="ok">Auslassen</button><button class="btn" data-s="cancel">Abbrechen</button>`, {
+    r: (b, root) => { reason = reason === b.dataset.v ? '' : b.dataset.v; root.querySelectorAll('[data-s="r"]').forEach((x) => x.classList.toggle('on', x.dataset.v === reason)); },
+    ok: async (b, root) => {
+      const extra = root.querySelector('#skipText').value.trim();
+      await saveDayLog(date, { skipped: true, reason: [reason, extra].filter(Boolean).join(' – ') });
+      closeSheet(); toast('Als ausgelassen vermerkt'); render();
+    },
+    cancel: closeSheet,
+  });
+}
+async function coachAnswer(id, answer, extra = {}) {
+  S.coachAnswers[id] = { answer, at: Date.now(), ...extra };
+  await db.setMeta('coachAnswers', S.coachAnswers);
+  backupSoon();
+  render();
+}
+async function coachApply(id) {
+  const it = (S.inbox?.items || []).find((x) => x.id === id);
+  const ch = it?.change, ex = validateChange(S.plan, ch, S.lib);
+  if (!ex) { toast('Vorschlag passt nicht mehr zum Plan'); return; }
+  const e = dayEdits(ch.dayId);
+  let key = ex.key;
+  if (ch.replace) { e.replace[ex.swappedFrom || ex.key] = ch.replace; key = ch.replace; }
+  const fields = Object.fromEntries(['sets', 'repsMin', 'repsMax', 'weight'].filter((k) => typeof ch[k] === 'number').map((k) => [k, ch[k]]));
+  if (Object.keys(fields).length) { e.set ||= {}; e.set[key] = { ...(e.set[key] || {}), ...fields }; }
+  await persistPlan();
+  toast('Plan angepasst');
+  await coachAnswer(id, 'übernommen', { applied: true });
 }
 
 function viewStart() {
@@ -351,7 +472,7 @@ function viewStart() {
         ${(() => { const td = planDayFor(S.plan, Date.now()); const doneToday = S.sessions.some((x) => x.endedAt && sameDay(x.startedAt, Date.now()));
     return td && !doneToday ? `Ersetzt das heutige Training (${esc(td.focus || td.name)}) und zählt für die perfekte Woche.` : 'Am besten ausgeruht und statt einer normalen Einheit – zählt für die perfekte Woche.'; })()}</p>
       <button class="btn pill glass" data-a="openTest">Test starten</button></div>` : '';
-  return `${topStats()}${weekStrip(sel)}<div class="daywrap">${main}</div>${testCard}${insightsBlock()}`;
+  return `${topStats()}${weekStrip(sel)}<div class="daywrap">${main}</div>${testCard}${insightsBlock(sel)}`;
 }
 
 function startTraining(dayId) {
@@ -1484,15 +1605,16 @@ function monthCalendar(offset) {
     const today = sameDay(t, Date.now());
     const tsd = testStatus(S.plan, S.sessions);
     const cls = isDone ? 'done' : tsd && !tsd.baseline && sameDay(t, tsd.dueAt) ? 'plan testday' : planned ? (future || today ? 'plan' : t < firstTs ? 'rest' : 'missed') : 'rest';
-    cells.push(cls === 'rest' && !today ? '<span class="cd rest"><i></i></span>'
-      : `<button class="cd ${cls} ${today ? 'today' : ''}" data-a="calDay" data-t="${t}">${dnum}</button>`);
+    const noted = S.dayLog[dateKey(t)] ? ' noted' : '';
+    cells.push(cls === 'rest' && !today ? `<button class="cd rest${noted}" data-a="calDay" data-t="${t}"><i></i></button>`
+      : `<button class="cd ${cls} ${today ? 'today' : ''}${noted}" data-a="calDay" data-t="${t}">${dnum}</button>`);
   }
   const title = first.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
   return `<div class="card cal">
     <div class="calh"><button class="iconbtn" data-a="calMonth" data-v="-1" aria-label="Vorheriger Monat">‹</button><b>${title}</b><button class="iconbtn" data-a="calMonth" data-v="1" aria-label="Nächster Monat" ${offset >= 1 ? 'disabled' : ''}>›</button></div>
     <div class="calgrid wd">${DAY_SHORT.map((l) => `<span>${l}</span>`).join('')}</div>
     <div class="calgrid">${cells.join('')}</div>
-    <div class="legend cal-legend"><span><i class="lg done"></i>trainiert</span><span><i class="lg plan"></i>geplant</span><span><i class="lg missed"></i>verpasst</span></div>
+    <div class="legend cal-legend"><span><i class="lg done"></i>trainiert</span><span><i class="lg plan"></i>geplant</span><span><i class="lg missed"></i>verpasst</span><span><i class="lg noted"></i>Notiz</span></div>
   </div>`;
 }
 
@@ -1641,6 +1763,19 @@ async function exportBackup() {
 
 // ---------- Aktionen ----------
 const actions = {
+  dayNote: (a) => dayNoteSheet(+a.dataset.t),
+  missedDo: (a) => { unlockAudio(); S.selDate = dayStart(Date.now()); startTraining(a.dataset.id); },
+  missedSkip: (a) => skipSheet(a.dataset.date),
+  coachAns: (a) => coachAnswer(a.dataset.id, a.dataset.v),
+  coachApply: (a) => coachApply(a.dataset.id),
+  coachText: (a) => {
+    const id = a.dataset.id, it = (S.inbox?.items || []).find((x) => x.id === id);
+    sheet(`<h3>Antwort an den Coach</h3><p class="muted small" style="text-align:center;margin-top:-6px">${esc(it?.text || '')}</p>
+      <textarea id="coachTxt" placeholder="Deine Antwort …"></textarea><button class="btn primary" data-s="ok">Senden</button><button class="btn" data-s="cancel">Abbrechen</button>`, {
+      ok: async (b, root) => { const t = root.querySelector('#coachTxt').value.trim(); if (!t) return; closeSheet(); await coachAnswer(id, 'text', { text: t }); toast('Antwort gespeichert'); },
+      cancel: closeSheet,
+    });
+  },
   loadExample: async () => setPlan(await (await fetch('plans/beispiel.json')).json()),
   loadMine: async () => setPlan({ ...(await (await fetch(MY_PLAN, { cache: 'no-store' })).json()), source: 'mine' }),
   importPlan: async () => {
@@ -1981,12 +2116,28 @@ $app.addEventListener('touchend', (e) => {
 // ---------- Service Worker & Update-Hinweis ----------
 // Claude-Wochenreview höchstens alle 3 Stunden aus GitHub nachladen
 async function refreshReview() {
+  refreshInbox();
   if (!S.sync || (S.review?.fetchedAt && Date.now() - S.review.fetchedAt < 3 * 3600e3)) return;
   const r = await sync.fetchReview();
   if (!r) return;
   const changed = r.date !== S.review?.date || r.text !== S.review?.text;
   S.review = r; await db.setMeta('review', r);
   if (changed && (location.hash === '' || location.hash === '#/')) render();
+}
+
+// Coach-Inbox (coach/inbox.json) höchstens alle 20 Minuten nachladen
+async function refreshInbox(force = false) {
+  if (!S.sync || (!force && S.inbox?.fetchedAt && Date.now() - S.inbox.fetchedAt < 20 * 60e3)) return;
+  const r = await sync.fetchInbox();
+  if (!r) return;
+  const before = JSON.stringify(S.inbox?.items || []);
+  S.inbox = r; await db.setMeta('coachInbox', r);
+  // Antworten aufräumen: was der Coach erledigt hat und älter als 30 Tage ist
+  const ids = new Set(r.items.map((x) => x.id));
+  let pruned = false;
+  for (const [id, v] of Object.entries(S.coachAnswers)) if (!ids.has(id) && Date.now() - (v.at || 0) > 30 * 864e5) { delete S.coachAnswers[id]; pruned = true; }
+  if (pruned) await db.setMeta('coachAnswers', S.coachAnswers);
+  if (JSON.stringify(r.items) !== before && (location.hash === '' || location.hash === '#/')) render();
 }
 
 let updateRequested = false;

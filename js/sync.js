@@ -136,3 +136,18 @@ export async function fetchReview() {
     return r && r.text ? { title: r.title || '', date: r.date || '', summary: r.summary || '', text: r.text, fetchedAt: Date.now() } : null;
   } catch { return null; }
 }
+
+/** Coach-Inbox aus dem Repo laden (coach/inbox.json): Fragen, Vorschläge, Nachrichten. null, wenn keine da ist. */
+export async function fetchInbox() {
+  const c = await getConfig();
+  if (!c || !navigator.onLine) return null;
+  const url = `${API}/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}/contents/coach/inbox.json`;
+  try {
+    const res = await fetch(url, { headers: headers(c.token, true), cache: 'no-store' });
+    if (res.status === 404) return { updatedAt: '', items: [], fetchedAt: Date.now() };
+    if (!res.ok) return null;
+    const r = await res.json();
+    const items = Array.isArray(r?.items) ? r.items.filter((x) => x && typeof x.id === 'string' && typeof x.text === 'string') : [];
+    return { updatedAt: r?.updatedAt || '', items, fetchedAt: Date.now() };
+  } catch { return null; }
+}

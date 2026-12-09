@@ -341,6 +341,8 @@ export function supersetNext(exercises, idx) {
 
 // ---------- Tagesplanung ----------
 export const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
+/** Lokales Datum als 'YYYY-MM-DD' (Schlüssel für Tagesnotizen) */
+export const dateKey = (ts) => { const d = new Date(ts); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 /** Plan-Tag für ein Datum (über den Wochentag), sonst null */
 export function planDayFor(plan, ts) {
   const wd = ((new Date(ts).getDay() + 6) % 7) + 1;
@@ -392,7 +394,7 @@ const avg = (a) => a.reduce((x, y) => x + y, 0) / a.length;
 const numRirs = (perf) => doneSets(perf).map((x) => x.rir).filter((r) => typeof r === 'number');
 
 /** Regelbasierte Hinweise aus den Trainings. level: warn | good | info */
-export function insights(plan, sessions, now = Date.now()) {
+export function insights(plan, sessions, now = Date.now(), dayLog = {}) {
   const out = [];
   const tr = sessions.filter((s) => s.endedAt && s.kind !== 'test').sort((a, b) => b.startedAt - a.startedAt);
 
@@ -435,11 +437,24 @@ export function insights(plan, sessions, now = Date.now()) {
     const ws = weekStart(now);
     const planned = plan.days.filter((d) => d.weekday).map((d) => ws + (d.weekday - 1) * 864e5).filter((t) => t <= now && !sameDay(t, now));
     const all = sessions.filter((s) => s.endedAt);
-    const missed = planned.filter((t) => !all.some((s) => sameDay(s.startedAt, t)));
-    if (missed.length) out.push({ level: 'info', text: `Diese Woche ${missed.length === 1 ? 'fehlt 1 geplante Einheit' : `fehlen ${missed.length} geplante Einheiten`}. Nachholen oder bewusst auslassen?` });
+    const dayAt = (t) => plan.days.find((d) => d.weekday === ((new Date(t).getDay() + 6) % 7) + 1);
+    // verpasst = an dem Tag nichts trainiert, nicht bewusst ausgelassen und diese Woche auch nicht nachgeholt
+    const missed = planned.filter((t) => !all.some((s) => sameDay(s.startedAt, t)) && !dayLog[dateKey(t)]?.skipped
+      && !all.some((s) => s.dayId && s.dayId === dayAt(t)?.id && s.startedAt >= ws));
+    if (missed.length) {
+      const t = missed[missed.length - 1];
+      const day = dayAt(t);
+      out.push({
+        level: 'info',
+        text: missed.length === 1 ? `${day ? `${day.name.split(' – ')[0]}-Einheit` : 'Eine geplante Einheit'} fehlt diese Woche noch. Nachholen oder bewusst auslassen?`
+          : `Diese Woche fehlen ${missed.length} geplante Einheiten. Nachholen oder bewusst auslassen?`,
+        action: { kind: 'missed', date: dateKey(t), dayId: day?.id || '' },
+      });
+    }
   }
   const order = { warn: 0, good: 1, info: 2 };
-  return out.sort((a, b) => order[a.level] - order[b.level]).slice(0, 4);
+  const sorted = out.sort((a, b) => (b.action ? 1 : 0) - (a.action ? 1 : 0) || order[a.level] - order[b.level]);
+  return sorted.slice(0, 4);
 }
 
 /** Geschätzte Dauer eines Trainingstags in Minuten (Warm-up + Sätze + Pausen) */
@@ -490,13 +505,38 @@ export function normalizeLibrary(raw) {
 }
 
 /** Übung aus der Bibliothek an die Stelle einer Plan-Übung setzen (Sätze, Gruppe und Pause bleiben) */
+const SET_FIELDS = ['sets', 'repsMin', 'repsMax', 'weight'];
+const pickSet = (v) => Object.fromEntries(SET_FIELDS.filter((k) => typeof v[k] === 'number').map((k) => [k, v[k]]));
+
+/**
+ * Prüft einen Änderungsvorschlag des Coachs: { dayId, exKey, sets?, repsMin?, repsMax?, weight?, replace? }.
+ * Gibt die Ziel-Übung zurück oder null, wenn der Vorschlag nicht passt.
+ */
+export function validateChange(plan, change, lib = []) {
+  if (!plan || !change) return null;
+  const day = plan.days.find((d) => d.id === change.dayId);
+  const ex = day?.exercises.find((x) => x.key === change.exKey || x.swappedFrom === change.exKey);
+  if (!ex) return null;
+  const fields = pickSet(change);
+  if (!Object.keys(fields).length && !change.replace) return null;
+  if (change.replace && !lib.some((x) => x.key === change.replace)) return null;
+  if (fields.sets != null && (fields.sets < 1 || fields.sets > 8 || !Number.isInteger(fields.sets))) return null;
+  for (const k of ['repsMin', 'repsMax']) if (fields[k] != null && (fields[k] < 1 || fields[k] > 3600)) return null;
+  if ((fields.repsMin ?? ex.repsMin) > (fields.repsMax ?? ex.repsMax)) return null;
+  if (fields.weight != null) {
+    if (fields.weight < 0) return null;
+    if (ex.weights?.length && fields.weight > 0 && !ex.weights.includes(fields.weight)) return null;
+  }
+  return ex;
+}
+
 export function fromLibrary(item, base = {}) {
   return { ...item, sets: base.sets ?? 3, group: base.group || '', rest: base.rest ?? null, swappedFrom: base.key || '' };
 }
 
 /**
  * Anpassungen auf einen Plan anwenden.
- * edits: { [dayId]: { replace: { [origKey]: libKey }, remove: [origKey], add: [libKey] } }
+ * edits: { [dayId]: { replace: { [origKey]: libKey }, remove: [origKey], add: [libKey], set: { [key]: { sets, repsMin, repsMax, weight } } } }
  */
 export function applyEdits(plan, edits, lib) {
   if (!plan) return plan;
@@ -508,7 +548,8 @@ export function applyEdits(plan, edits, lib) {
       if (!e) return d;
       let ex = d.exercises
         .filter((x) => !(e.remove || []).includes(x.key))
-        .map((x) => { const r = e.replace?.[x.key]; return r && byKey.has(r) ? fromLibrary(byKey.get(r), x) : x; });
+        .map((x) => { const r = e.replace?.[x.key]; return r && byKey.has(r) ? fromLibrary(byKey.get(r), x) : x; })
+        .map((x) => { const v = e.set?.[x.key]; return v ? { ...x, ...pickSet(v) } : x; });
       for (const k of e.add || []) if (byKey.has(k)) ex = ex.concat(fromLibrary(byKey.get(k), { sets: 3 }));
       return { ...d, exercises: ex, edited: true };
     }),

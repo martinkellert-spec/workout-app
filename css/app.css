@@ -471,3 +471,18 @@ body::before {
 .mk.test::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
 .cd.testday { box-shadow: inset 0 0 0 2px var(--warn); color: var(--warn); }
 .seqtime { text-align: center; font-size: 44px; line-height: 1; letter-spacing: -.03em; margin-top: 10px; }
+
+/* ---------- Tagesnotiz & Coach ---------- */
+.coachcard .eyebrow { color: var(--green); }
+.coachbtns { display: flex; flex-wrap: wrap; gap: 8px; }
+.coachbtns .btn { width: auto; flex: 1 1 auto; min-height: 40px; margin: 0; padding: 0 16px; font-size: 15px; }
+.coachbtns .chip.on { background: var(--accent); color: var(--accent-text); }
+.notelbl { font-size: 13px; font-weight: 600; color: var(--muted); margin: 12px 2px 0; }
+.rirseg.noteseg { margin-top: 6px; }
+.rirseg.noteseg[data-f="pain"] { grid-template-columns: repeat(4, 1fr); }
+.notehint { display: flex; justify-content: space-between; font-size: 11px; color: var(--faint); margin: 4px 2px 0; }
+.sheet textarea#noteText { margin-top: 14px; min-height: 90px; background: var(--surface-2); }
+.sheet textarea#skipText, .sheet textarea#coachTxt { background: var(--surface-2); }
+.cd { position: relative; }
+.cd.noted::after { content: ""; position: absolute; bottom: 4px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--warn); }
+.legend i.lg.noted { background: var(--warn); border-radius: 50%; width: 6px; height: 6px; vertical-align: 1px; }

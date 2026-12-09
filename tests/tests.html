@@ -168,8 +168,8 @@ t('Test am Trainingstag gilt nicht als verpasst', () => {
   const plan = L.normalizePlan({ days: [{ id: 'Mo', exercises: [{ name: 'A' }] }] });
   const now = new Date(2026, 10, 25, 12).getTime();
   const test = { kind: 'test', startedAt: new Date(2026, 10, 23, 18).getTime(), endedAt: 1, results: [], exercises: [] };
-  eq(L.insights(plan, [test], now).some((i) => i.text.includes('geplante Einheit')), false);
-  eq(L.insights(plan, [], now).some((i) => i.text.includes('geplante Einheit')), true);
+  eq(L.insights(plan, [test], now).some((i) => i.action?.kind === 'missed'), false);
+  eq(L.insights(plan, [], now).some((i) => i.action?.kind === 'missed'), true);
 });
 
 const LIB = L.normalizeLibrary({ exercises: [
@@ -258,6 +258,34 @@ t('Läufe: Zeitformat, kein Steigerungsvorschlag', () => {
   const plan = L.normalizePlan({ days: [{ exercises: [{ name: '4×4 Intervalle', type: 'bodyweight', unit: 'sec', cardio: true, sets: 4, reps: 240 }] }] });
   const cfg = plan.days[0].exercises[0];
   eq([cfg.cardio, L.suggest(cfg, [perf(0, [240, 240, 240, 240])]).status, L.suggest(cfg, []).reps], [true, 'cardio', 240]);
+});
+
+t('Verpasste Einheit: Aktion, Auslassen, Nachholen', () => {
+  const plan = L.normalizePlan({ days: [
+    { name: 'Montag – A', weekday: 1, exercises: [{ name: 'Pull-ups', sets: 3, reps: 6 }] },
+    { name: 'Mittwoch – B', weekday: 3, exercises: [{ name: 'Push-ups', sets: 3, reps: 6 }] }] });
+  const now = new Date(2026, 11, 10, 12).getTime(); // Do, 10.12.2026
+  const mon = new Date(2026, 11, 7, 18).getTime(), wed = new Date(2026, 11, 9, 18).getTime();
+  const done = (t, dayId) => ({ id: String(t), startedAt: t, endedAt: t + 3600e3, dayId, exercises: [] });
+  const miss = (log, ses) => L.insights(plan, ses, now, log).find((i) => i.action);
+  const a = miss({}, [done(mon, plan.days[0].id)]);
+  eq([a.action.kind, a.action.date, a.action.dayId], ['missed', '2026-12-09', plan.days[1].id]);
+  eq(miss({ '2026-12-09': { skipped: true } }, [done(mon, plan.days[0].id)]), undefined);
+  eq(miss({}, [done(mon, plan.days[0].id), done(now - 3600e3, plan.days[1].id)]), undefined);
+  eq(L.dateKey(new Date(2026, 0, 5, 23, 30).getTime()), '2026-01-05');
+});
+
+t('Coach-Vorschlag prüfen und übernehmen', () => {
+  const plan = L.normalizePlan({ days: [{ name: 'Mi', exercises: [{ name: 'Goblet Tempo Squat', sets: 3, repsMin: 10, repsMax: 12, weight: 12.5, weights: [7.5, 12.5, 15, 16] }] }] });
+  const d = plan.days[0], ex = d.exercises[0];
+  eq(!!L.validateChange(plan, { dayId: d.id, exKey: ex.key, weight: 16 }), true);
+  eq(L.validateChange(plan, { dayId: d.id, exKey: ex.key, weight: 14 }), null);
+  eq(L.validateChange(plan, { dayId: d.id, exKey: ex.key, repsMin: 14 }), null);
+  eq(L.validateChange(plan, { dayId: 'x', exKey: ex.key, sets: 4 }), null);
+  eq(L.validateChange(plan, { dayId: d.id, exKey: ex.key }), null);
+  const p2 = L.applyEdits(plan, { [d.id]: { set: { [ex.key]: { weight: 16, repsMax: 15, foo: 1 } } } }, []);
+  const e2 = p2.days[0].exercises[0];
+  eq([e2.weight, e2.repsMax, e2.repsMin, e2.foo], [16, 15, 10, undefined]);
 });
 
 out.insertAdjacentHTML('afterbegin', `<h2 id="summary" class="${fail ? 'fail' : 'ok'}">${pass} bestanden, ${fail} fehlgeschlagen</h2>`);
