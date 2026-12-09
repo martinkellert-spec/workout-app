@@ -10,7 +10,7 @@ import {
 } from './logic.js';
 import { lineChart, barChart } from './charts.js';
 
-export const APP_VERSION = '4.4.0';
+export const APP_VERSION = '4.4.1';
 
 const $app = document.getElementById('app');
 const $tabbar = document.getElementById('tabbar');
@@ -216,7 +216,7 @@ function weekStrip(sel) {
     const d = new Date(ws); d.setDate(d.getDate() + i);
     const t = d.getTime();
     const isDone = S.sessions.some((x) => x.endedAt && sameDay(x.startedAt, t));
-    const planned = !!planDayFor(S.plan, t);
+    const planned = (!!planDayFor(S.plan, t) && !movedAway(t)) || !!makeupDayFor(t);
     const isSel = sel && sameDay(t, sel), isToday = sameDay(t, Date.now());
     const firstTs = Math.min(...S.sessions.filter((x) => x.endedAt).map((x) => dayStart(x.startedAt)), Infinity);
     const act = !planned && activityFor(S.plan, t);
@@ -240,12 +240,12 @@ function warmupSection(note, open = false) {
     <div class="tl"><div class="blk">${w.items.map((x) => `<div class="exl"><span class="nm">${esc(x)}</span></div>`).join('')}</div></div></details>`;
 }
 
-function dayDetail(day, sel) {
+function dayDetail(day, sel, tag = '') {
   const past = dayStart(sel) < dayStart(Date.now());
   const title = day.focus || day.name.split(' – ')[1] || day.name;
   const bl = blocks(day);
   return `<div class="dayhead">
-      <div class="eyebrow">${esc(relDay(sel))}${past ? ' · verpasst' : ''}</div>
+      <div class="eyebrow">${esc(relDay(sel))}${tag ? ` · ${esc(tag)}` : past ? ' · verpasst' : ''}</div>
       <div class="dtitle">${esc(title)}</div>
       ${day.subtitle ? `<div class="dsub">${esc(day.subtitle)}</div>` : ''}
       <div class="dmeta"><span>${ICON_CLOCK}≈ ${estimateMinutes(day, S.settings.restDefault) + (day.cooldown && cdById(day.cooldown) ? cdMinutes(cdById(day.cooldown)) : cdList().length ? Math.min(...cdList().map(cdMinutes)) : 0)} Min.</span><span>${ICON_LIST}${day.exercises.length} Übungen</span></div>
@@ -298,6 +298,13 @@ function dayCard(sel) {
       <div class="donerow"><span>${fmtDuration(x.endedAt - x.startedAt)}</span>${x.kind === 'test' ? `<span>${((n) => `${n} ${n === 1 ? 'Test' : 'Tests'}`)((x.results || []).filter((r) => r.value != null).length)}</span>` : x.kind === 'activity' ? '' : `<span>${fmtNum(Math.round(volume(x)))} kg</span>`}${x.rpe ? `<span>RPE ${x.rpe}</span>` : ''}<span class="chev" style="margin-left:auto"></span></div></a>`).join('');
   }
   if (!S.testDraft && isTestDay(sel)) return testDayCard(sel);
+  const mk = makeupDayFor(sel);
+  if (mk) {
+    const regular = planDayFor(S.plan, sel);
+    return `${regular && regular.id !== mk.id ? `<div class="card small muted">Regulär geplant: ${esc(regular.focus || regular.name)} – <button class="textlink" style="display:inline;margin:0" data-a="selPlanned" data-id="${esc(regular.id)}">diese starten</button></div>` : ''}
+      ${dayDetail(effectiveDay(mk, sel), sel, 'Nachholtermin')}
+      <button class="textlink" style="margin:4px auto 12px" data-a="makeupRemove" data-t="${sel}">Nachholtermin entfernen</button>`;
+  }
   const day = effectiveDay(planDayFor(S.plan, sel), sel);
   const act = !day && activityFor(S.plan, sel);
   if (act) {
@@ -313,12 +320,17 @@ function dayCard(sel) {
   return dayDetail(day, sel);
 }
 
+// Nachholtermin: dayLog[datum].makeup = dayId (am Zieltag), dayLog[verpasst].rescheduledTo = datum
+const makeupDayFor = (t) => { const id = S.dayLog[dateKey(t)]?.makeup; return id ? S.plan?.days.find((d) => d.id === id) || null : null; };
+const movedAway = (t) => { const l = S.dayLog[dateKey(t)]; return !!(l?.skipped || l?.rescheduledTo); };
+
 // ---------- Hinweise: Tagesnotiz, Coach, Regeln ----------
 const PAIN_TXT = ['keine Beschwerden', 'leichte Beschwerden', 'spürbare Beschwerden', 'starke Beschwerden'];
 function noteSummary(log) {
   if (!log) return '';
   if (log.skipped) return `Bewusst ausgelassen${log.reason ? ` · ${log.reason}` : ''}`;
   const parts = [];
+  if (log.rescheduledTo) parts.push(`Nachholen am ${new Date(`${log.rescheduledTo}T12:00`).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' })}`);
   if (log.sleep) parts.push(`Schlaf ${log.sleep}/5`);
   if (log.energy) parts.push(`Energie ${log.energy}/5`);
   if (log.pain != null) parts.push(PAIN_TXT[log.pain]);
@@ -326,12 +338,12 @@ function noteSummary(log) {
   return parts.join(' · ');
 }
 function noteCard(sel) {
-  const log = S.dayLog[dateKey(sel)];
+  const log = S.dayLog[dateKey(sel)], sum = noteSummary(log);
   const today = sameDay(sel, Date.now());
   const label = today ? 'Notiz für heute' : `Notiz · ${new Date(sel).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' })}`;
   return `<button class="card tap notecard" data-a="dayNote" data-t="${dayStart(sel)}"><div class="row"><div class="grow">
     <div class="eyebrow">${label}</div>
-    <div class="small ${log ? '' : 'muted'}" style="margin-top:4px">${log ? esc(noteSummary(log)) : 'Wie geht’s dir? Schlaf, Energie, Beschwerden – der Coach liest mit.'}</div>
+    <div class="small ${sum ? '' : 'muted'}" style="margin-top:4px">${sum ? esc(sum) : 'Wie geht’s dir? Schlaf, Energie, Beschwerden – der Coach liest mit.'}</div>
   </div><span class="chev"></span></div></button>`;
 }
 /** Offene Einträge aus coach/inbox.json (beantwortete und ungültige Vorschläge ausgeblendet) */
@@ -354,7 +366,7 @@ function coachCard(i) {
 }
 function insightItem(i) {
   const act = i.action?.kind === 'missed' && !S.draft && !S.testDraft
-    ? `<div class="coachbtns" style="margin-top:10px">${i.action.dayId ? `<button class="btn pill primary" data-a="missedDo" data-id="${esc(i.action.dayId)}">Heute nachholen</button>` : ''}<button class="btn pill glass" data-a="missedSkip" data-date="${esc(i.action.date)}">Auslassen</button></div>` : '';
+    ? `<div class="coachbtns" style="margin-top:10px">${i.action.dayId ? `<button class="btn pill primary" data-a="missedDo" data-id="${esc(i.action.dayId)}" data-date="${esc(i.action.date)}">Nachholen …</button>` : ''}<button class="btn pill glass" data-a="missedSkip" data-date="${esc(i.action.date)}">Auslassen</button></div>` : '';
   return `<div class="item"><span class="dot ${i.level}"></span><div class="small" style="flex:1">${esc(i.text)}${act}</div></div>`;
 }
 function insightsBlock(sel = Date.now()) {
@@ -407,6 +419,42 @@ function dayNoteSheet(ts) {
   });
   return bg;
 }
+function makeupSheet(dayId, missedDate) {
+  const day = S.plan.days.find((d) => d.id === dayId);
+  const today = dayStart(Date.now());
+  const fmt = (t) => new Date(t).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' });
+  const rows = [];
+  for (let i = 0; i < 7; i++) {
+    const t = new Date(today); t.setDate(t.getDate() + i);
+    const ts = t.getTime();
+    const reg = planDayFor(S.plan, ts), mk = makeupDayFor(ts);
+    const info = mk ? `schon Nachholtermin: ${mk.focus || mk.name}` : reg && !movedAway(ts) ? `geplant: ${reg.focus || reg.name}` : 'trainingsfrei';
+    const head = i === 0 ? 'Heute · jetzt starten' : i === 1 ? `Morgen · ${fmt(ts)}` : fmt(ts);
+    rows.push(`<button class="item" data-s="${i === 0 ? 'now' : 'at'}" data-t="${ts}"><div style="flex:1"><b>${esc(head)}</b><div class="muted small">${esc(info)}</div></div><span class="chev"></span></button>`);
+  }
+  const max = new Date(today); max.setDate(max.getDate() + 21);
+  sheet(`<h3>Wann nachholen?</h3><p class="muted small" style="text-align:center;margin-top:-6px">${esc(day ? day.focus || day.name : 'Einheit')}</p>
+    <div class="list">${rows.join('')}</div>
+    <div class="card row" style="gap:10px"><label class="grow small" for="mkDate">Anderes Datum</label><input id="mkDate" type="date" min="${dateKey(today)}" max="${dateKey(max)}" style="border:0;background:var(--surface-2);border-radius:10px;padding:8px 10px"></div>
+    <button class="btn" data-s="pick">Datum übernehmen</button><button class="btn ghost" data-s="cancel">Abbrechen</button>`, {
+    now: () => { closeSheet(); unlockAudio(); S.selDate = today; startTraining(dayId); },
+    at: (b) => scheduleMakeup(dayId, missedDate, +b.dataset.t),
+    pick: (b, root) => { const v = root.querySelector('#mkDate').value; if (!v) { toast('Bitte ein Datum wählen'); return; } scheduleMakeup(dayId, missedDate, new Date(`${v}T12:00`).getTime()); },
+    cancel: closeSheet,
+  });
+}
+async function scheduleMakeup(dayId, missedDate, ts) {
+  const target = dateKey(ts);
+  // alten Nachholtermin für dieselbe verpasste Einheit aufheben
+  const prev = S.dayLog[missedDate]?.rescheduledTo;
+  if (prev && prev !== target && S.dayLog[prev]?.makeup === dayId) await saveDayLog(prev, { makeup: null });
+  await saveDayLog(missedDate, { rescheduledTo: target });
+  await saveDayLog(target, { makeup: dayId });
+  closeSheet();
+  toast(`Nachholen am ${new Date(ts).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'numeric' })} eingeplant`);
+  render();
+}
+
 function skipSheet(date) {
   let reason = '';
   const reasons = ['Krank', 'Keine Zeit', 'Müde / Erholung', 'Beschwerden', 'Reise'];
@@ -1600,7 +1648,7 @@ function monthCalendar(offset) {
   for (let dnum = 1; dnum <= days; dnum++) {
     const t = new Date(first.getFullYear(), first.getMonth(), dnum).getTime();
     const isDone = S.sessions.some((x) => x.endedAt && sameDay(x.startedAt, t));
-    const planned = !!planDayFor(S.plan, t);
+    const planned = (!!planDayFor(S.plan, t) && !movedAway(t)) || !!makeupDayFor(t);
     const future = dayStart(t) > dayStart(Date.now());
     const today = sameDay(t, Date.now());
     const tsd = testStatus(S.plan, S.sessions);
@@ -1764,7 +1812,15 @@ async function exportBackup() {
 // ---------- Aktionen ----------
 const actions = {
   dayNote: (a) => dayNoteSheet(+a.dataset.t),
-  missedDo: (a) => { unlockAudio(); S.selDate = dayStart(Date.now()); startTraining(a.dataset.id); },
+  missedDo: (a) => makeupSheet(a.dataset.id, a.dataset.date),
+  selPlanned: (a) => { unlockAudio(); startTraining(a.dataset.id); },
+  makeupRemove: async (a) => {
+    const key = dateKey(+a.dataset.t), id = S.dayLog[key]?.makeup;
+    const src = Object.keys(S.dayLog).find((k) => S.dayLog[k].rescheduledTo === key);
+    await saveDayLog(key, { makeup: null });
+    if (src) await saveDayLog(src, { rescheduledTo: null });
+    if (id) toast('Nachholtermin entfernt'); render();
+  },
   missedSkip: (a) => skipSheet(a.dataset.date),
   coachAns: (a) => coachAnswer(a.dataset.id, a.dataset.v),
   coachApply: (a) => coachApply(a.dataset.id),

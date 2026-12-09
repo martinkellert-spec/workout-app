@@ -439,7 +439,8 @@ export function insights(plan, sessions, now = Date.now(), dayLog = {}) {
     const all = sessions.filter((s) => s.endedAt);
     const dayAt = (t) => plan.days.find((d) => d.weekday === ((new Date(t).getDay() + 6) % 7) + 1);
     // verpasst = an dem Tag nichts trainiert, nicht bewusst ausgelassen und diese Woche auch nicht nachgeholt
-    const missed = planned.filter((t) => !all.some((s) => sameDay(s.startedAt, t)) && !dayLog[dateKey(t)]?.skipped
+    const moved = (t) => { const l = dayLog[dateKey(t)]; return l?.skipped || (l?.rescheduledTo && l.rescheduledTo >= dateKey(now)); };
+    const missed = planned.filter((t) => !all.some((s) => sameDay(s.startedAt, t)) && !moved(t)
       && !all.some((s) => s.dayId && s.dayId === dayAt(t)?.id && s.startedAt >= ws));
     if (missed.length) {
       const t = missed[missed.length - 1];
