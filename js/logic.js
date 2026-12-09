@@ -43,7 +43,18 @@ export function normalizeExercise(e) {
     weights: Array.isArray(e.weights) ? [...e.weights].map(Number).sort((a, b) => a - b) : null,
     group: e.group ? String(e.group) : '',
     hint: e.hint ? String(e.hint) : '',
+    tempo: Array.isArray(e.tempo) && e.tempo.length === 3 && e.tempo.every((x) => Number(x) > 0) ? e.tempo.map(Number) : null,
   };
+}
+
+/** Position im Tempo-Takt (z. B. [3,1,3] = runter, halten, hoch) nach elapsed Sekunden */
+export function tempoPos(tempo, elapsed) {
+  const cyc = tempo[0] + tempo[1] + tempo[2];
+  const el = Math.max(0, elapsed);
+  const rep = Math.floor(el / cyc);
+  let r = el - rep * cyc, phase = 0;
+  while (phase < 2 && r >= tempo[phase]) { r -= tempo[phase]; phase++; }
+  return { rep, phase, count: Math.max(1, Math.ceil(tempo[phase] - r - 1e-9)), frac: r / tempo[phase] };
 }
 
 export function normalizePlan(raw) {

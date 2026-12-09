@@ -7,10 +7,11 @@ import {
   fmtTestValue, fmtTime, insights, weekProgress, estimateMinutes, blocks, parseWarmup,
   normalizeLibrary, applyEdits, alternativesFor, fromLibrary, expandCooldown, activityFor, blockStatus,
   buildFlow, stepPhase, testSequence, splitDeltas, dateKey, validateChange,
+  tempoPos,
 } from './logic.js';
 import { lineChart, barChart } from './charts.js';
 
-export const APP_VERSION = '4.4.1';
+export const APP_VERSION = '4.5.0';
 
 const $app = document.getElementById('app');
 const $tabbar = document.getElementById('tabbar');
@@ -230,7 +231,7 @@ function weekStrip(sel) {
 function exLine(cfg) {
   const s = suggest(cfg, historyFor(S.sessions, cfg.key));
   const up = s.status === 'up' && cfg.type !== 'bodyweight';
-  return `<div class="exl"><span class="nm">${esc(cfg.name)}</span><span class="vv ${up ? 'up' : ''}">${cfg.sets} × ${cfg.unit === 'sec' ? secTxt(s.reps) : s.reps}${cfg.type === 'bodyweight' && !s.weight ? '' : ` · ${fmtNum(s.weight)} kg`}${up ? ' ↑' : ''}</span></div>`;
+  return `<div class="exl"><span class="nm">${esc(cfg.name)}${cfg.tempo ? ` <span class="tchip">${tempoTxt(cfg.tempo)}</span>` : ''}</span><span class="vv ${up ? 'up' : ''}">${cfg.sets} × ${cfg.unit === 'sec' ? secTxt(s.reps) : s.reps}${cfg.type === 'bodyweight' && !s.weight ? '' : ` · ${fmtNum(s.weight)} kg`}${up ? ' ↑' : ''}</span></div>`;
 }
 
 function warmupSection(note, open = false) {
@@ -638,6 +639,7 @@ function tick() {
   }
   cooldownTick();
   flowTick();
+  tempoTick();
   testTick();
   const w = document.getElementById('watch');
   if (w && S.testDraft?.watch?.running) w.textContent = fmtTime(watchSeconds(S.testDraft));
@@ -1105,7 +1107,7 @@ function flowGo(i, { auto = false } = {}) {
   const d = S.draft;
   d.flow.i = Math.max(0, Math.min(i, d.flow.steps.length - 1));
   const s = stepAt(d, d.flow.i);
-  d.flow.timer = null;
+  d.flow.timer = null; d.flow.tempo = null; lastTempo = null;
   if (s.type === 'rest') d.flow.timer = { mode: 'run', endsAt: Date.now() + s.sec * 1000 };
   else if (auto && isTimed(d, s)) d.flow.timer = { mode: 'prep', endsAt: Date.now() + PREP_SEC * 1000 };
   if (s.type === 'set') d.idx = s.ex;
@@ -1168,6 +1170,52 @@ function flowTick() {
   else flowNext();
 }
 
+// ---------- Tempo-Zähler (z. B. 3-1-3: runter, halten, hoch) ----------
+const TEMPO_PH = ['Runter', 'Halten', 'Hoch'];
+const TEMPO_TONE = [440, 660, 990];
+let lastTempo = null;
+const tempoTxt = (t) => t.join('-');
+const tempoElapsed = (tp) => (tp.acc || 0) + (tp.mode === 'run' ? (Date.now() - tp.startedAt) / 1000 : 0);
+
+function tempoBlock(d, s) {
+  const tp = d.flow.tempo, ex = d.exercises[s.ex], st = ex.sets[s.set];
+  if (tp.mode === 'prep') {
+    return `<div class="tempo" data-ph="prep"><div class="ph">Bereit machen</div><div class="cnt num" id="tcnt">${Math.max(0, Math.ceil((tp.endsAt - Date.now()) / 1000))}</div>
+      <div class="rep">${st.reps} Wdh. · Tempo ${tempoTxt(ex.cfg.tempo)}</div></div>`;
+  }
+  const p = tempoPos(ex.cfg.tempo, tempoElapsed(tp));
+  return `<div class="tempo" id="tempo" data-ph="${p.phase}"><div class="ph" id="tph">${TEMPO_PH[p.phase]}</div><div class="cnt num" id="tcnt">${p.count}</div>
+    <div class="bar"><b id="tbar" style="width:${(p.frac * 100).toFixed(1)}%"></b></div>
+    <div class="rep" id="trep">Wdh. ${Math.min(p.rep + 1, st.reps)} von ${st.reps}</div>${tp.mode === 'paused' ? '<div class="flsub">Pausiert</div>' : ''}</div>`;
+}
+
+// Aus tick() aufgerufen: Anzeige und Töne des Tempo-Zählers
+function tempoTick() {
+  const d = S.draft, tp = d?.flow?.tempo;
+  if (!tp || tp.mode === 'paused' || !location.hash.startsWith('#/train')) return;
+  const s = stepAt(d, d.flow.i), ex = d.exercises[s.ex], st = ex.sets[s.set], tempo = ex.cfg.tempo;
+  const el = (id) => document.getElementById(id);
+  if (tp.mode === 'prep') {
+    const left = Math.ceil((tp.endsAt - Date.now()) / 1000);
+    if (el('tcnt')) el('tcnt').textContent = String(Math.max(0, left));
+    if (left !== lastPrepSec && left > 0) { lastPrepSec = left; tone(660, 0.08); }
+    if (left <= 0) { lastPrepSec = null; lastTempo = null; d.flow.tempo = { mode: 'run', startedAt: Date.now(), acc: 0 }; saveDraft(); render(); tempoTick(); }
+    return;
+  }
+  const p = tempoPos(tempo, tempoElapsed(tp));
+  if (p.rep >= st.reps) { d.flow.tempo = null; lastTempo = null; saveDraft(); beep(); render(); finishSet(d, s); return; }
+  if (!lastTempo || lastTempo.rep !== p.rep || lastTempo.phase !== p.phase) tone(TEMPO_TONE[p.phase], 0.22);
+  else if (lastTempo.count !== p.count) tone(760, 0.05);
+  lastTempo = p;
+  const box = el('tempo');
+  if (!box) return;
+  box.dataset.ph = p.phase;
+  el('tph').textContent = TEMPO_PH[p.phase];
+  el('tcnt').textContent = String(p.count);
+  el('tbar').style.width = `${(p.frac * 100).toFixed(1)}%`;
+  el('trep').textContent = `Wdh. ${p.rep + 1} von ${st.reps}`;
+}
+
 function bigRing(pct) {
   const r = 104, c = 2 * Math.PI * r;
   return `<svg viewBox="0 0 240 240" width="100%" height="100%"><circle cx="120" cy="120" r="${r}" fill="none" stroke="var(--ring-bg)" stroke-width="10"/>
@@ -1222,17 +1270,22 @@ function viewPlayer() {
     d.idx = s.ex;
     const isW = ex.type !== 'bodyweight' || st.weight > 0;
     const up = sg.status === 'up' && ex.type !== 'bodyweight';
+    const hasTempo = cfg.tempo && !s.timed, tp = hasTempo ? d.flow.tempo : null;
     body = `<div class="eyebrow">${s.block ? `${esc(s.block)} · Runde ${s.round} von ${s.rounds}` : cfg.cardio ? (s.rounds > 1 ? `Ausdauer · Intervall ${s.round} von ${s.rounds}` : 'Ausdauer') : `Satz ${s.round} von ${s.rounds}`}${st.done ? ' · erledigt ✓' : ''}</div>
       <div class="fltitle">${esc(ex.name)}</div>
-      <div class="flchips"><span class="badge ${up ? 'up' : sg.status === 'down' ? 'down' : ''}">${up ? '↑ ' : ''}${cfg.cardio ? `${secTxt(st.reps)} ${/locker|einlauf/i.test(ex.name) ? 'locker' : 'hart'}` : `Ziel ${ex.unit === 'sec' ? secTxt(sg.reps) : `${sg.reps} Wdh.`}${ex.type === 'bodyweight' && !sg.weight ? '' : ` · ${fmtNum(sg.weight)} kg`}`}</span>${st.rir != null && st.done ? `<span class="badge">RIR ${fmtRir(st.rir)}</span>` : ''}</div>
-      ${s.timed ? `${timerBlock(d, s, stepSec(d, s))}${!t ? stepperRow('reps', st.reps, 'Dauer', true) : ''}${isW && !t ? stepperRow('weight', st.weight, cfg.weights?.length ? 'kg · deine Gewichte' : 'kg') : ''}`
+      <div class="flchips"><span class="badge ${up ? 'up' : sg.status === 'down' ? 'down' : ''}">${up ? '↑ ' : ''}${cfg.cardio ? `${secTxt(st.reps)} ${/locker|einlauf/i.test(ex.name) ? 'locker' : 'hart'}` : `Ziel ${ex.unit === 'sec' ? secTxt(sg.reps) : `${sg.reps} Wdh.`}${ex.type === 'bodyweight' && !sg.weight ? '' : ` · ${fmtNum(sg.weight)} kg`}`}</span>${st.rir != null && st.done ? `<span class="badge">RIR ${fmtRir(st.rir)}</span>` : ''}${hasTempo ? `<span class="badge">Tempo ${tempoTxt(cfg.tempo)}</span>` : ''}</div>
+      ${tp ? tempoBlock(d, s) : s.timed ? `${timerBlock(d, s, stepSec(d, s))}${!t ? stepperRow('reps', st.reps, 'Dauer', true) : ''}${isW && !t ? stepperRow('weight', st.weight, cfg.weights?.length ? 'kg · deine Gewichte' : 'kg') : ''}`
     : `${isW ? stepperRow('weight', st.weight, ex.type === 'bodyweight' ? 'Zusatzgewicht kg' : 'kg pro Hantel') : ''}${stepperRow('reps', st.reps, 'Wiederholungen')}`}
       <div class="card small flmem">${cfg.cardio ? `<b>${esc(sg.text)}</b>` : ex.last ? `Letztes Mal: <b>${esc(ex.last.text)}</b>` : 'Erstes Mal – Startwerte aus dem Plan'}${cfg.hint ? `<div class="muted" style="margin-top:4px">${esc(cfg.hint)}</div>` : ''}</div>`;
-    const main = s.timed
+    if (hasTempo && !tp) body += `<button class="textlink" data-a="flowSetDone">${st.done ? 'Satz aktualisieren' : 'Satz fertig'} ohne Zähler</button>`;
+    const main = tp ? (tp.mode === 'paused' ? '<button class="btn pill primary" data-a="tempoResume">Weiter</button>' : '<button class="btn pill primary" data-a="tempoPause">Pause</button>')
+      : hasTempo ? '<button class="btn pill primary" data-a="tempoStart">Tempo-Zähler starten</button>'
+      : s.timed
       ? (!t ? '<button class="btn pill primary" data-a="flowStart">Start</button>'
         : t.mode === 'paused' ? '<button class="btn pill primary" data-a="flowResume">Weiter</button>' : '<button class="btn pill primary" data-a="flowPause">Pause</button>')
       : `<button class="btn pill primary" data-a="flowSetDone">${st.done ? 'Satz aktualisieren' : 'Satz fertig'}</button>`;
-    cta = s.timed && t ? `<button class="btn pill glass" data-a="flowTimedDone">Fertig</button>${main}` : `${back}${main}`;
+    cta = tp ? `<button class="btn pill glass" data-a="tempoDone">Fertig</button>${main}`
+      : s.timed && t ? `<button class="btn pill glass" data-a="flowTimedDone">Fertig</button>${main}` : `${back}${main}`;
   } else if (s.type === 'rest') {
     const n = steps.slice(i + 1).find((x) => x.type !== 'rest');
     let nx = '';
@@ -1846,6 +1899,12 @@ const actions = {
   flowStart: () => { unlockAudio(); S.draft.flow.timer = { mode: 'prep', endsAt: Date.now() + PREP_SEC * 1000 }; saveDraft(); render(); },
   flowPause: () => { const t = S.draft.flow.timer; if (!t) return; S.draft.flow.timer = { mode: 'paused', left: timerLeft(t), was: t.mode }; saveDraft(); render(); },
   flowResume: () => { const t = S.draft.flow.timer; S.draft.flow.timer = { mode: t.was || 'run', endsAt: Date.now() + t.left * 1000 }; saveDraft(); render(); },
+  tempoStart: () => { unlockAudio(); lastPrepSec = null; S.draft.flow.tempo = { mode: 'prep', endsAt: Date.now() + PREP_SEC * 1000 }; saveDraft(); render(); },
+  tempoPause: () => { const tp = S.draft.flow.tempo; if (!tp) return; S.draft.flow.tempo = tp.mode === 'run' ? { mode: 'paused', acc: tempoElapsed(tp) } : null; saveDraft(); render(); },
+  tempoResume: () => { unlockAudio(); const tp = S.draft.flow.tempo; S.draft.flow.tempo = { mode: 'run', startedAt: Date.now(), acc: tp?.acc || 0 }; lastTempo = null; saveDraft(); render(); },
+  tempoDone: () => { const d = S.draft, s = stepAt(d, d.flow.i), ex = d.exercises[s.ex], tp = d.flow.tempo;
+    if (tp && tp.mode !== 'prep') { const r = tempoPos(ex.cfg.tempo, tempoElapsed(tp)).rep; if (r > 0) ex.sets[s.set].reps = r; }
+    d.flow.tempo = null; lastTempo = null; saveDraft(); render(); finishSet(d, s); },
   flowAdd30: () => { const t = S.draft.flow.timer; if (t?.endsAt) { t.endsAt += 30000; saveDraft(); flowTick(); } },
   flowSetDone: () => { unlockAudio(); const d = S.draft; finishSet(d, stepAt(d, d.flow.i)); },
   flowTimedDone: () => { const d = S.draft, s = stepAt(d, d.flow.i), t = d.flow.timer;
