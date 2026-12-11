@@ -1,6 +1,6 @@
 {
  "name": "Hybrid-Plan – Kraft & Ausdauer",
- "version": 12,
+ "version": 13,
  "block": {
   "weeks": 6,
   "start": "2026-12-07"
@@ -264,15 +264,6 @@
    },
    "exercises": [
     {
-     "name": "Chin-ups",
-     "type": "bodyweight",
-     "sets": 3,
-     "repsMin": 5,
-     "repsMax": 8,
-     "group": "A",
-     "rest": 0
-    },
-    {
      "name": "Goblet Tempo Squat",
      "sets": 3,
      "repsMin": 12,
@@ -283,13 +274,22 @@
       16
      ],
      "group": "A",
-     "rest": 90,
-     "hint": "Tempo 3-1-3 · Zähler starten",
+     "rest": 0,
+     "hint": "Tempo 3-1-1 · Zähler starten · vor jeder Wdh. in den Bauch atmen und anspannen, Kettlebell eng an der Brust",
      "tempo": [
       3,
       1,
-      3
+      1
      ]
+    },
+    {
+     "name": "Chin-ups",
+     "type": "bodyweight",
+     "sets": 3,
+     "repsMin": 5,
+     "repsMax": 8,
+     "group": "A",
+     "rest": 90
     },
     {
      "name": "Hip Thrusts",
