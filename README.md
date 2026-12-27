@@ -55,7 +55,7 @@ Dann <http://localhost:8123> öffnen. Die Tests liegen unter <http://localhost:8
 - `group`: Übungen mit derselben Gruppe sind ein Supersatz oder Circuit. Nach jedem Satz springt die App zur nächsten Übung der Gruppe.
 - `rest: 0`: Keine Pause, direkt weiter zur nächsten Übung (z. B. innerhalb eines Supersatzes).
 - `note` (am Tag): Warm-up-Hinweis
-- `history` (optional, auf oberster Ebene): bereits absolvierte Trainings. Sie werden beim Import einmalig übernommen.
+- `history` (optional, auf oberster Ebene): bereits absolvierte Trainings. Sie werden beim Import einmalig übernommen. Nur für Dateien, die nicht in diesem öffentlichen Repo liegen.
 - Eigene Pläne mit persönlichen Daten gehören in `private/`. Dieser Ordner wird nicht hochgeladen.
 - Die Historie hängt am **Übungsnamen**. Wer den Namen gleich lässt, behält beim Planwechsel das Gedächtnis.
 

@@ -305,6 +305,15 @@ t('Tempo-Zähler 3-1-3', () => {
   eq(L.normalizeExercise({ name: 'X' }).tempo, null);
 });
 
+t('Test verschieben: notBefore gilt nur, solange es später liegt', () => {
+  const P = (notBefore) => L.normalizePlan({ days: [{ name: 'A', exercises: [{ name: 'X' }] }], tests: { everyWeeks: 6, weekday: 3, notBefore, items: [{ name: 'T' }] } });
+  const due = (p, last) => L.dateKey(L.testStatus(p, [{ kind: 'test', startedAt: new Date(`${last}T12:00`).getTime(), endedAt: 1 }], 0).dueAt);
+  eq(due(P(), '2026-12-02'), '2027-01-13');
+  eq(due(P('2027-02-10'), '2026-12-02'), '2027-02-10');
+  eq(due(P('2027-02-10'), '2027-02-10'), '2027-03-24');
+  eq(P('quatsch').tests.notBefore, '');
+});
+
 // Anpassungen beim Plan-Update
 const kLib = L.normalizeLibrary({ exercises: [{ name: 'Goblet Squat', weight: 12, repsMin: 8, repsMax: 12 }, { name: 'Dips' }] });
 const kPlan = (o = {}, name = 'Split Squats') => L.normalizePlan({ days: [{ id: 'Mo', exercises: [{ name, sets: 3, repsMin: 8, repsMax: 12, weight: 12.5, weights: [7.5, 12.5, 15], ...o }] }] });

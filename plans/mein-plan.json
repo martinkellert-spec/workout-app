@@ -1,6 +1,6 @@
 {
  "name": "Hybrid-Plan – Kraft & Ausdauer",
- "version": 13,
+ "version": 14,
  "block": {
   "weeks": 6,
   "start": "2026-12-07"
@@ -19,9 +19,9 @@
   "Progression: Erst den oberen Wiederholungsbereich in allen Sätzen mit sauberer Technik und passendem RIR erreichen, dann Gewicht oder Schwierigkeit erhöhen.",
   "Technik vor Wiederholungen: Kein erzwungenes Muskelversagen.",
   "Brust: Steigerung über Varianten, nicht über Floor Press: langsames Absenken mit Pause → Füße erhöht → Archer Push-ups → Gewichtsweste (ca. 10 kg).",
-  "Rücken: In diesem Block keine Romanian Deadlifts und keine KB Swings. Arbeitet bei einer Übung der untere Rücken mit: Gewicht runter und in der Notiz festhalten.",
+  "Hüftbeuge-Übungen: Romanian Deadlifts und KB Swings kommen erst in späteren Blöcken. Fühlt sich eine Übung nicht sauber an: Gewicht runter und in der Notiz festhalten.",
   "Weg zum Romanian Deadlift: Stufe 1 (dieser Block) Hip Thrusts, Bird Dogs, Prone Cobra, Hip Hinges ohne Gewicht. Stufe 2 (nächster Block) Kettlebell-Deadlift vom Boden. Stufe 3 Romanian Deadlifts leicht, danach KB Swings.",
-  "Aufstieg nur mit erfüllten Kriterien. Für Stufe 2: Hip Thrusts 16 kg 3×15 sauber und im Po gespürt, Prone Cobra 2×45 Sek. ohne Ziehen, Hip Hinge kommt aus der Hüfte. Für Stufe 3: Kettlebell-Deadlift 2×16 kg 3×10, ohne dass der untere Rücken übernimmt.",
+  "Aufstieg nur mit erfüllten Kriterien. Für Stufe 2: Hip Thrusts 16 kg 3×15 sauber und im Po gespürt, Prone Cobra 2×45 Sek. sauber, Hip Hinge kommt aus der Hüfte. Für Stufe 3: Kettlebell-Deadlift 2×16 kg 3×10 sauber.",
   "Ausdauer: 4×4 = 4 Min. hart (nur noch einzelne Worte), 3 Min. locker. Lockerer Lauf = Sprechtempo. Alle Läufe als Live-Aktivität ‚Laufen' mit GPS in der Oura-App, damit Oura die VO2max schätzen kann.",
   "Schlechte Nacht: Ist die Oura-Readiness niedrig, Intervalle durch den lockeren Lauf ersetzen und jede Kraftübung mit einem Satz weniger.",
   "Zeitlimit: Ziel 55–60 Min. Wird es regelmäßig länger, zuerst Sätze bei Armen und Core kürzen, nicht die Ausdauer und nicht die Pausen.",
@@ -551,173 +551,6 @@
      "hint": "Wie bei Aphrodite · nach jeder Runde 30 Sek. Pause"
     }
    ]
-  }
- ],
- "history": [
-  {
-   "id": "log-2026-11-18",
-   "date": "2026-11-18T18:00:00",
-   "dayId": "Mi",
-   "durationMin": 47,
-   "note": "Core-Circuit 2 Runden (Windshield Wipers, Side Plank, Bird Dogs)",
-   "exercises": [
-    {
-     "name": "Chin-ups",
-     "weight": 0,
-     "sets": [
-      5,
-      5,
-      5
-     ],
-     "rir": "1–2"
-    },
-    {
-     "name": "Walking Lunges",
-     "weight": 7.5,
-     "sets": [
-      12,
-      12,
-      12
-     ],
-     "note": "Je Seite",
-     "rir": "1–2"
-    },
-    {
-     "name": "Goblet Tempo Squat",
-     "weight": 16,
-     "sets": [
-      12,
-      12,
-      12
-     ],
-     "note": "3 Sek. ablassen",
-     "rir": "1–2"
-    },
-    {
-     "name": "Squat Jumps",
-     "weight": 0,
-     "sets": [
-      8,
-      8,
-      8
-     ],
-     "note": "letzte Wdh. deutlich schwerer",
-     "rir": "2–3"
-    },
-    {
-     "name": "DB Curls",
-     "weight": 7.5,
-     "sets": [
-      14,
-      14,
-      14
-     ],
-     "rir": "2–4"
-    },
-    {
-     "name": "Enge Push-ups",
-     "weight": 0,
-     "sets": [
-      12,
-      12,
-      12
-     ],
-     "rir": "2–4"
-    }
-   ],
-   "rpe": 7
-  },
-  {
-   "id": "log-2026-11-23",
-   "date": "2026-11-23T18:00:00",
-   "dayId": "Mo",
-   "durationMin": 35,
-   "note": "",
-   "exercises": [
-    {
-     "name": "Pull-ups",
-     "weight": 0,
-     "sets": [
-      5,
-      5,
-      5
-     ],
-     "rir": "1–2"
-    },
-    {
-     "name": "Deficit Push-ups",
-     "weight": 0,
-     "sets": [
-      12,
-      12,
-      12
-     ],
-     "rir": "1–2"
-    },
-    {
-     "name": "DB Rows",
-     "weight": 15,
-     "sets": [
-      12,
-      12,
-      12
-     ],
-     "rir": "1–2"
-    },
-    {
-     "name": "Feet-elevated Push-ups",
-     "weight": 0,
-     "sets": [
-      8,
-      9,
-      11
-     ],
-     "note": "Nahe am Limit, nicht bis zum Versagen",
-     "rir": "0–1"
-    },
-    {
-     "name": "Rear Delt Rows",
-     "weight": 7.5,
-     "sets": [
-      12,
-      12
-     ],
-     "note": "Gewicht nicht protokolliert, 7,5 kg angenommen",
-     "rir": "1–2"
-    },
-    {
-     "name": "Hanging Knee Raises",
-     "weight": 0,
-     "sets": [
-      12,
-      12,
-      12
-     ],
-     "rir": "1–2"
-    },
-    {
-     "name": "Dead Bugs",
-     "weight": 0,
-     "sets": [
-      10,
-      10,
-      10
-     ],
-     "note": "Je Seite",
-     "rir": "1–2"
-    },
-    {
-     "name": "Prone Cobra",
-     "weight": 0,
-     "sets": [
-      45,
-      45,
-      45
-     ],
-     "rir": "1–2"
-    }
-   ],
-   "rpe": 7
   }
  ]
 }

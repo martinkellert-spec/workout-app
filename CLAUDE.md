@@ -43,7 +43,7 @@ Die Tests decken nur `js/logic.js` ab. Für Oberfläche, Datenbank und Sicherung
 | `js/nosleep-media.js` | Stummes Mini-Video als Ersatz für Wake Lock (NoSleep.js, MIT) |
 | `css/app.css` | Design mit CSS-Variablen, hell und dunkel nach Systemeinstellung |
 | `sw.js` | Service Worker: Offline-Cache und Updates |
-| `plans/mein-plan.json` | Aktiver Plan inkl. Regeln, Tests, Cool-downs und importierter Historie |
+| `plans/mein-plan.json` | Aktiver Plan inkl. Regeln, Tests und Cool-downs. **Öffentlich abrufbar:** keine `history`, keine Gesundheitsangaben |
 | `plans/library.json` | Übungsbibliothek (85 Übungen) mit Muskeln und Bewegungsmustern |
 | `plans/beispiel.json` | Beispielplan |
 | `design/`, `tools/xlsx_dump.py` | Entwürfe und Hilfsskript, von der App nicht benutzt |
@@ -64,7 +64,7 @@ Die Tests decken nur `js/logic.js` ab. Für Oberfläche, Datenbank und Sicherung
 - **Steigerung (`suggest()`):** Alle Sätze am oberen Ende des Bereichs → nächstes Gewicht, sonst eine Wdh. mehr. Zweimal unter dem Bereich → Hinweis zum Reduzieren. Cardio ist ausgenommen.
 - **Plan anpassen:** Übungen nur heute oder dauerhaft tauschen, hinzufügen, entfernen; Bibliothek; Archiv der letzten 20 Planstände
 - **Verpasste Einheiten:** nachholen (freier Termin) oder bewusst auslassen
-- **Leistungstest:** MAX-Tests mit Countdown, Aphrodite mit Zwischenzeiten. Er ersetzt die Einheit des Tages.
+- **Leistungstest:** MAX-Tests mit Countdown, Aphrodite mit Zwischenzeiten. Er ersetzt die Einheit des Tages. `tests.notBefore` (`YYYY-MM-DD`) im Plan verschiebt den nächsten Termin.
 - **Auswertung:** Verlauf, Rekorde, geschätztes 1RM (Epley), Monatskalender, Wochenstatistik, regelbasierte Hinweise (`insights()`)
 - **Coach:** zeigt Wochenreview, Fragen und Planvorschläge an, die von außen ins Daten-Repo gelegt werden
 
@@ -104,6 +104,8 @@ Es gibt keinen eigenen Server. Führend sind die Daten auf dem iPhone in **Index
 | `coach/inbox.json` | App liest, höchstens alle 20 Min. | `{ updatedAt, items[{ id, type, text, options?, allowText?, change? }] }` |
 
 - `type` ist `question`, `proposal` oder `message`. `change` ist `{ dayId, exKey, sets?, repsMin?, repsMax?, weight?, replace? }` und wird von `validateChange()` geprüft; unpassende Vorschläge blendet die App aus.
+- **Der Coach ist Claude**, geplant So (Wochenreview) sowie Di, Do und Sa (kurze Rückmeldung). Seine Anleitung ist `COACH.md` in `workout-data`, dort steht auch alles Persönliche.
+- `change.weight` wirkt nur, solange es für die Übung keine Historie gibt: `suggest()` rechnet sonst mit dem letzten Training.
 - Antworten des Nutzers stehen in `backup.json` unter `meta.coachAnswers`.
 - Die Sicherung ersetzt immer die ganze Datei, ohne Zusammenführen. **Zwei Geräte gleichzeitig überschreiben sich gegenseitig.** Ältere Stände stecken in der Git-Historie von `workout-data`.
 - **`sync.undecided`:** Findet `connect()` schon eine Sicherung im Repo, lädt die App nichts hoch, bis der Nutzer in `syncChoice()` gewählt hat (`useLocal()` oder `restore()`). Diese Sperre nicht umgehen, sonst überschreibt ein leeres Gerät die Sicherung.
@@ -121,7 +123,7 @@ Es gibt keinen eigenen Server. Führend sind die Daten auf dem iPhone in **Index
 
 ## Offene Baustellen
 
-Stand 27.12.2026, App 4.5.1, Plan v13. Mit ✔ markierte Punkte wurden im Browser nachgestellt, die übrigen ergeben sich aus dem Code.
+Stand 27.12.2026, App 4.5.2, Plan v14. Mit ✔ markierte Punkte wurden im Browser nachgestellt, die übrigen ergeben sich aus dem Code.
 
 ### Fehler
 
@@ -134,15 +136,13 @@ Stand 27.12.2026, App 4.5.1, Plan v13. Mit ✔ markierte Punkte wurden im Browse
 
 ### Datenschutz
 
-7. **`plans/mein-plan.json` enthält unter `history` echte Trainings** und persönliche Hinweise in den Regeln. Das widerspricht `INSTALL.md` („keine Trainingsdaten“) und `README.md` (Persönliches nach `private/`). Entfernen aus der Datei reicht nicht, die Einträge bleiben in der Git-Historie. Entscheidung des Nutzers nötig.
+7. **Ältere Commits enthalten noch zwei importierte Trainings** (`history` in `plans/mein-plan.json`, bis Plan v13) und persönliche Hinweise. Mit dem Nutzer besprochen: Die Git-Historie wird dafür nicht umgeschrieben.
 8. **Der Token liegt unverschlüsselt in IndexedDB.** Alle Pages-Projekte desselben Kontos teilen sich die Herkunft `martinkellert-spec.github.io` und könnten ihn lesen. Er sollte deshalb nur Zugriff auf `workout-data` haben. Nach der Anleitung läuft er nach 365 Tagen ab.
 
 ### Aufräumen und Doku
 
 9. **Toter Code:** `viewTrainLegacy()` mit zugehörigen Aktionen. Abschluss-Screen `#/done` und separates Cool-down `#/cooldown` sind über die Oberfläche nicht mehr erreichbar. Vor dem Löschen Punkt 2 klären.
-10. **`README.md` und `INSTALL.md` sind veraltet:** Es fehlen `sync.js`, Bibliothek, Tests, Cool-downs, Tempo und weitere Planfelder. `INSTALL.md` beschreibt den Plan-Import per AirDrop statt „Meinen Plan laden“.
-11. **Der Coach-Ablauf ist nicht dokumentiert.** Die App kündigt Antworten für 21 Uhr an, der Prozess, der Review und Inbox schreibt, liegt aber nicht in diesem Repo.
-
+10. **`README.md` ist veraltet:** Es fehlen `sync.js`, Bibliothek, Tests, Cool-downs, Tempo und weitere Planfelder.
 ### Termine
 
-12. **Trainingsblock endet am 17.1.2027**, der Leistungstest ist für den 13.1.2027 vorgesehen. Danach braucht es einen Folgeplan.
+11. **Neustart des Trainingsblocks am 4.1.2027** nach einer Pause, bis 14.2.2027. Leistungstest am 10.2.2027. Danach braucht es einen Folgeplan.

@@ -79,6 +79,7 @@ export function normalizePlan(raw) {
       warmup: t.warmup ? String(t.warmup) : '',
       cooldown: t.cooldown ? String(t.cooldown) : '',
       weekday: Number(t.weekday) >= 1 && Number(t.weekday) <= 7 ? Number(t.weekday) : null,
+      notBefore: /^\d{4}-\d{2}-\d{2}$/.test(t.notBefore) ? t.notBefore : '',
       items: t.items.map((x, i) => ({
         id: String(x.id || slug(x.name || `test-${i}`)),
         name: String(x.name || `Test ${i + 1}`),
@@ -369,6 +370,8 @@ export function testStatus(plan, sessions, now = Date.now()) {
   const last = tests[0] || null;
   if (!last) return { due: true, baseline: true, dueAt: now, last: null, weeksLeft: 0 };
   let dueAt = last.startedAt + plan.tests.everyWeeks * WEEK;
+  // Plan kann den nächsten Test verschieben (z. B. nach einer Pause): frühestens ab diesem Datum
+  if (plan.tests.notBefore) dueAt = Math.max(dueAt, new Date(`${plan.tests.notBefore}T00:00`).getTime());
   const wd = plan.tests.weekday;
   if (wd) {
     // erster passender Wochentag (z. B. Mittwoch) ab "letzter Test + x Wochen", ab 0:00 Uhr

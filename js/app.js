@@ -11,7 +11,7 @@ import {
 } from './logic.js';
 import { lineChart, barChart } from './charts.js';
 
-export const APP_VERSION = '4.5.1';
+export const APP_VERSION = '4.5.2';
 
 const $app = document.getElementById('app');
 const $tabbar = document.getElementById('tabbar');
@@ -382,7 +382,7 @@ function insightsBlock(sel = Date.now()) {
       <div class="small" style="margin-top:4px">${esc(rv.summary || '')}</div></div><span class="chev"></span></div></a>` : ''}
     ${items.length ? `<div class="list insights">${items.map(insightItem).join('')}</div>` : ''}
     ${ts && !ts.due ? `<div class="muted small" style="margin:4px 4px 0">Nächster Leistungstest: ${new Date(ts.dueAt).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' })}</div>` : ''}
-    ${S.inbox?.fetchedAt ? `<div class="muted small" style="margin:4px 4px 0">Coach zuletzt abgefragt ${ago(S.inbox.fetchedAt)} · antwortet abends um 21 Uhr</div>` : ''}`;
+    ${S.inbox?.fetchedAt ? `<div class="muted small" style="margin:4px 4px 0">Coach zuletzt abgefragt ${ago(S.inbox.fetchedAt)} · antwortet Di, Do, Sa und So abends</div>` : ''}`;
 }
 
 // Tagesnotiz speichern (leere Einträge werden entfernt) und sichern
@@ -496,7 +496,7 @@ function viewStart() {
   if (!S.plan) {
     return `<h1>Workout</h1>
       <div class="hero"><div class="label">Willkommen</div><div class="day">Noch kein Trainingsplan</div>
-      <p class="muted">Lade deinen 3er-Plan mit einem Tipp. Deine bisherigen Trainings werden mit übernommen.</p>
+      <p class="muted">Lade deinen Plan mit einem Tipp. Schon trainiert? Dann hol dir zuerst deine Sicherung von GitHub.</p>
       <button class="btn primary big" data-a="loadMine">Meinen Plan laden</button>
       <button class="btn" data-a="loadExample">Beispielplan ausprobieren</button>
       <button class="btn ghost" data-a="importPlan">Plan-Datei importieren</button>

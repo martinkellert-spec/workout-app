@@ -25,9 +25,8 @@ Die App ist eine Web-App (PWA). Sie wird einmal online gestellt und dann wie ein
 
 ## 3. Deinen Plan laden
 
-1. Die Datei `workout-plan-import.json` (liegt auf dem Mac-Schreibtisch) per **AirDrop** oder über **iCloud Drive** aufs iPhone schicken und in **Dateien** speichern.
-2. In der App: **Mehr → Plan importieren** → Datei auswählen.
-3. Fertig: Plan und deine bisherigen Trainings vom 18.11. und 23.11. sind übernommen.
+1. In der App auf **Meinen Plan laden** tippen.
+2. Hast du schon mit der App trainiert, zuerst die Sicherung verbinden (Schritt 4). Sie enthält deinen Plan und alle Trainings.
 
 ## 4. Automatische Sicherung bei GitHub
 
