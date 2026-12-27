@@ -1,9 +1,9 @@
 {
  "name": "Hybrid-Plan – Kraft & Ausdauer",
- "version": 14,
+ "version": 15,
  "block": {
   "weeks": 6,
-  "start": "2026-12-07"
+  "start": "2027-01-04"
  },
  "params": {
   "frequency": "3× pro Woche (Mo, Mi, Fr)",
@@ -15,7 +15,8 @@
   "progression": "Gewicht, Wiederholungen, Ausführungsqualität"
  },
  "rules": [
-  "Konstanz: Sechs Wochen (7.12.–17.1.) keine unnötigen Übungswechsel.",
+  "Konstanz: Sechs Wochen (4.1.–14.2.) keine unnötigen Übungswechsel.",
+  "Einstiegswoche (4.–10.1.): Jede Kraftübung einen Satz weniger, RIR 3 statt 1–2, beim 4×4 nur zwei Intervalle. Ab der zweiten Woche normal nach Plan.",
   "Progression: Erst den oberen Wiederholungsbereich in allen Sätzen mit sauberer Technik und passendem RIR erreichen, dann Gewicht oder Schwierigkeit erhöhen.",
   "Technik vor Wiederholungen: Kein erzwungenes Muskelversagen.",
   "Brust: Steigerung über Varianten, nicht über Floor Press: langsames Absenken mit Pause → Füße erhöht → Archer Push-ups → Gewichtsweste (ca. 10 kg).",
@@ -26,11 +27,12 @@
   "Schlechte Nacht: Ist die Oura-Readiness niedrig, Intervalle durch den lockeren Lauf ersetzen und jede Kraftübung mit einem Satz weniger.",
   "Zeitlimit: Ziel 55–60 Min. Wird es regelmäßig länger, zuerst Sätze bei Armen und Core kürzen, nicht die Ausdauer und nicht die Pausen.",
   "Tracking: Wiederholungen, Gewicht, RIR, Technik, Pump, Beschwerden, Session-RPE und Oura.",
-  "Testwoche (Woche 6, 11.–17.1.): Montag und Freitag jede Übung einen Satz weniger, auch beim 4×4. Test am Mittwoch, 13.1. Meldet die App den Test früher als fällig, trotzdem bis zum 13.1. warten.",
-  "Review: Nach drei Wochen kurzer Zwischencheck, nach dem Test am 13.1. ausführliche Auswertung."
+  "Testwoche (Woche 6, 8.–14.2.): Montag und Freitag jede Übung einen Satz weniger, auch beim 4×4. Test am Mittwoch, 10.2.",
+  "Review: Nach drei Wochen kurzer Zwischencheck, nach dem Test am 10.2. ausführliche Auswertung."
  ],
  "tests": {
   "everyWeeks": 6,
+  "notBefore": "2027-02-10",
   "items": [
    {
     "id": "pullup-max",
