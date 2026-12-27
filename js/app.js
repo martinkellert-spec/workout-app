@@ -11,7 +11,7 @@ import {
 } from './logic.js';
 import { lineChart, barChart } from './charts.js';
 
-export const APP_VERSION = '4.5.2';
+export const APP_VERSION = '4.6.0';
 
 const $app = document.getElementById('app');
 const $tabbar = document.getElementById('tabbar');
@@ -496,11 +496,10 @@ function viewStart() {
   if (!S.plan) {
     return `<h1>Workout</h1>
       <div class="hero"><div class="label">Willkommen</div><div class="day">Noch kein Trainingsplan</div>
-      <p class="muted">Lade deinen Plan mit einem Tipp. Schon trainiert? Dann hol dir zuerst deine Sicherung von GitHub.</p>
-      <button class="btn primary big" data-a="loadMine">Meinen Plan laden</button>
+      <p class="muted">${S.sync ? 'Lade deinen Plan aus deinem privaten Repo.' : 'Dein Plan und deine Trainings liegen in deinem privaten GitHub-Repo. Verbinde es, um loszulegen.'}</p>
+      ${S.sync ? '<button class="btn primary big" data-a="loadMine">Meinen Plan laden</button>' : '<button class="btn primary big" data-a="gotoSync">Mit GitHub verbinden</button>'}
       <button class="btn" data-a="loadExample">Beispielplan ausprobieren</button>
-      <button class="btn ghost" data-a="importPlan">Plan-Datei importieren</button>
-      <button class="btn ghost" data-a="gotoSync">Sicherung von GitHub holen</button></div>`;
+      <button class="btn ghost" data-a="importPlan">Plan-Datei importieren</button></div>`;
   }
   const sel = S.selDate ?? dayStart(Date.now());
   let main;
@@ -1001,7 +1000,7 @@ function viewLibrary() {
     .sort((a, b) => (m ? a.muscles.indexOf(m) - b.muscles.indexOf(m) : 0));
   const inPlan = new Set(S.plan?.days.flatMap((d) => d.exercises.map((e) => e.key)) || []);
   return `<button class="btn ghost" style="justify-content:flex-start;width:auto" data-a="back">‹ Mehr</button>
-    <h1>Übungen</h1><p class="muted small">${S.lib.length} Übungen für dein Home-Gym. Antippen für Details oder zum Hinzufügen.</p>
+    <h1>Übungen</h1><p class="muted small">${S.lib.length} Übungen. Antippen für Details oder zum Hinzufügen.</p>
     <div class="form" style="margin:12px 0 10px"><input id="libsearch" placeholder="Übung suchen …" value="${esc(S.libQuery || '')}" autocomplete="off"></div>
     <div class="chips" style="margin-bottom:12px"><button class="chip ${!m ? 'on' : ''}" data-a="libMuscle" data-m="">Alle</button>${muscles.map((x) => `<button class="chip ${m === x ? 'on' : ''}" data-a="libMuscle" data-m="${esc(x)}">${esc(x)}</button>`).join('')}</div>
     <div class="list">${items.map((x) => `<button class="item" data-a="libItem" data-k="${esc(x.key)}"><div style="flex:1;min-width:0"><b>${esc(x.name)}</b>${inPlan.has(x.key) ? ' <span class="badge up" style="padding:2px 8px;font-size:11px">im Plan</span>' : ''}
@@ -1828,15 +1827,16 @@ async function readFile(input) {
   });
 }
 
-// Eigener Plan: wird automatisch aktualisiert, wenn plans/mein-plan.json eine höhere "version" hat
-const MY_PLAN = 'plans/mein-plan.json';
+// Eigener Plan: liegt als plan.json im privaten Repo, nie im öffentlichen App-Repo.
+// Wird übernommen, wenn die "version" höher ist – oder bei gleicher Version, wenn der gespeicherte Stand abweicht
+// (z. B. weil eine ältere App-Version ein neues Planfeld noch nicht kannte).
 async function autoUpdateMyPlan() {
-  const b = S.basePlan;
-  if (!b || !(b.source === 'mine' || (!b.source && b.name === 'Finaler 3er-Plan'))) return;
+  if (!S.sync || S.basePlan?.source !== 'mine') return;
   try {
-    const raw = await (await fetch(MY_PLAN, { cache: 'no-store' })).json();
-    if ((Number(raw.version) || 0) > (b.version || 0)) await setPlan({ ...raw, source: 'mine' }, { quiet: true });
-  } catch { /* offline – später erneut */ }
+    const raw = { ...(await sync.fetchPlan()), source: 'mine' }, plan = normalizePlan(raw);
+    const have = S.basePlan.version || 0;
+    if (plan.version > have || (plan.version === have && JSON.stringify(plan) !== JSON.stringify(S.basePlan))) await setPlan(raw, { quiet: true });
+  } catch { /* offline o. Ä. – der gespeicherte Plan gilt weiter */ }
 }
 
 async function setPlan(raw, opts = {}) {
@@ -1905,7 +1905,13 @@ const actions = {
     });
   },
   loadExample: async () => setPlan(await (await fetch('plans/beispiel.json')).json()),
-  loadMine: async () => setPlan({ ...(await (await fetch(MY_PLAN, { cache: 'no-store' })).json()), source: 'mine' }),
+  loadMine: async () => {
+    if (!S.sync) { toast('Verbinde zuerst die GitHub-Sicherung'); return actions.gotoSync(); }
+    let raw;
+    try { raw = await sync.fetchPlan(); }
+    catch (e) { return sheet(`<h3>Plan nicht geladen</h3><p class="muted" style="text-align:center">${esc(e.message)}</p><button class="btn" data-s="x">OK</button>`, { x: closeSheet }); }
+    await setPlan({ ...raw, source: 'mine' });
+  },
   importPlan: async () => {
     const txt = await readFile(document.getElementById('filePlan'));
     try { await setPlan(JSON.parse(txt)); } catch { setPlan(null); }
@@ -2179,7 +2185,7 @@ const actions = {
   },
   syncRestore: async (_a, confirmed = false) => {
     const doIt = async () => {
-      try { const n = await sync.restore(); await load(); toast(`${n} Trainings von GitHub geholt`); go('#/'); }
+      try { const n = await sync.restore(); await load(); toast(`${n} Trainings von GitHub geholt`); go('#/'); autoUpdateMyPlan(); }
       catch (e) { toast(e.message); S.sync = await sync.getConfig(); render(); }
     };
     if (confirmed) return doIt();

@@ -157,6 +157,19 @@ export function autoRetry() {
   retry();
 }
 
+/** Eigenen Trainingsplan aus dem privaten Repo laden (plan.json). Wirft Error mit verständlicher Meldung. */
+export async function fetchPlan() {
+  const c = await getConfig();
+  if (!c) throw new Error('Verbinde zuerst die GitHub-Sicherung. Dein Plan liegt in deinem privaten Repo.');
+  const url = `${API}/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}/contents/plan.json`;
+  let res;
+  try { res = await fetch(url, { headers: headers(c.token, true), cache: 'no-store' }); }
+  catch { throw new Error('Keine Verbindung zu GitHub – bist du online?'); }
+  if (res.status === 404) throw new Error('In deinem privaten Repo liegt kein Plan (plan.json).');
+  if (!res.ok) throw new Error(await explain(res));
+  try { return await res.json(); } catch { throw new Error('plan.json im privaten Repo ist kein gültiges JSON.'); }
+}
+
 /** Neuestes Claude-Wochenreview aus dem Repo laden (reviews/latest.json). null, wenn keins da ist. */
 export async function fetchReview() {
   const c = await getConfig();

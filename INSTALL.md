@@ -25,8 +25,8 @@ Die App ist eine Web-App (PWA). Sie wird einmal online gestellt und dann wie ein
 
 ## 3. Deinen Plan laden
 
-1. In der App auf **Meinen Plan laden** tippen.
-2. Hast du schon mit der App trainiert, zuerst die Sicherung verbinden (Schritt 4). Sie enthält deinen Plan und alle Trainings.
+1. Zuerst die Sicherung verbinden (Schritt 4). Dein Plan liegt als `plan.json` in deinem **privaten** Repo `workout-data`, nicht im öffentlichen App-Repo.
+2. In der App auf **Meinen Plan laden** tippen. Planänderungen holt sich die App danach bei jedem Start von selbst.
 
 ## 4. Automatische Sicherung bei GitHub
 

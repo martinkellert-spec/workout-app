@@ -14,9 +14,12 @@ Installation aufs iPhone: siehe [INSTALL.md](INSTALL.md).
 | `js/app.js` | Screens, Navigation, Training, Timer, Backup |
 | `js/logic.js` | reine Logik: Steigerungsvorschlag, Rekorde, Rotation, Wochenstatistik |
 | `js/db.js` | IndexedDB (Trainings, Plan, laufendes Training) |
+| `js/sync.js` | Sicherung ins private GitHub-Repo, lädt Plan und Coach-Einträge von dort |
 | `js/charts.js` | SVG-Diagramme |
 | `sw.js` | Service Worker (offline). **Bei jeder Änderung `VERSION` erhöhen.** |
 | `plans/beispiel.json` | Beispielplan |
+| `plans/library.json` | Übungsbibliothek |
+| `tools/privat-check.mjs` | prüft, ob Persönliches ins öffentliche Repo geraten ist |
 | `tests/tests.html` | Logik-Tests, laufen im Browser |
 
 ## Lokal starten
@@ -56,7 +59,7 @@ Dann <http://localhost:8123> öffnen. Die Tests liegen unter <http://localhost:8
 - `rest: 0`: Keine Pause, direkt weiter zur nächsten Übung (z. B. innerhalb eines Supersatzes).
 - `note` (am Tag): Warm-up-Hinweis
 - `history` (optional, auf oberster Ebene): bereits absolvierte Trainings. Sie werden beim Import einmalig übernommen. Nur für Dateien, die nicht in diesem öffentlichen Repo liegen.
-- Eigene Pläne mit persönlichen Daten gehören in `private/`. Dieser Ordner wird nicht hochgeladen.
+- Der eigene Plan liegt als `plan.json` im privaten Repo `workout-data`, nie in diesem öffentlichen Repo.
 - Die Historie hängt am **Übungsnamen**. Wer den Namen gleich lässt, behält beim Planwechsel das Gedächtnis.
 
 ## Steigerungslogik (Double Progression)

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="de">
-<head><meta charset="utf-8"><title>Logik-Tests</title>
+<head><meta charset="utf-8"><title>Logik-Tests</title><meta name="robots" content="noindex, nofollow">
 <style>body{font:14px system-ui;padding:16px}.ok{color:green}.fail{color:#c00;font-weight:bold}</style></head>
 <body>
 <h1>Logik-Tests</h1>
@@ -312,6 +312,13 @@ t('Test verschieben: notBefore gilt nur, solange es später liegt', () => {
   eq(due(P('2027-02-10'), '2026-12-02'), '2027-02-10');
   eq(due(P('2027-02-10'), '2027-02-10'), '2027-03-24');
   eq(P('quatsch').tests.notBefore, '');
+});
+
+t('Plan einlesen ist stabil: zweimal normalisieren ändert nichts (sonst lädt die App ihn bei jedem Start neu)', () => {
+  const p = L.normalizePlan({ name: 'P', version: 3, source: 'mine', block: { weeks: 6, start: '2030-01-07' }, params: { goal: 'x' }, rules: ['a: b'], activities: [{ weekday: 2, name: 'Yoga' }],
+    cooldowns: [{ id: 'c', name: 'C', items: [{ name: 'Dehnen', sec: 30, sides: true }] }], tests: { everyWeeks: 6, weekday: 3, notBefore: '2030-02-13', warmup: 'w', cooldown: 'c', items: [{ name: 'T', type: 'time', sequence: { rounds: [2, 1], exercises: ['A'] } }] },
+    days: [{ id: 'Mo', name: 'Montag', groupNames: { A: 'S' }, exercises: [{ name: 'Übung', tempo: [3, 1, 1], weights: [15, 7.5], group: 'A', rest: 0 }, { name: 'Lauf', unit: 'sec', cardio: true, reps: 60 }] }] });
+  eq(L.normalizePlan(JSON.parse(JSON.stringify(p))), p);
 });
 
 // Anpassungen beim Plan-Update

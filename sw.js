@@ -1,10 +1,10 @@
 // Bei jeder Änderung an den App-Dateien VERSION erhöhen → iPhone lädt die neue Version.
-const VERSION = 'v4.5.2';
+const VERSION = 'v4.6.0';
 const CACHE = `workout-${VERSION}`;
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/db.js', 'js/logic.js', 'js/charts.js', 'js/sync.js', 'js/nosleep-media.js',
-  'plans/beispiel.json', 'plans/mein-plan.json', 'plans/library.json',
+  'plans/beispiel.json', 'plans/library.json',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
 ];
 

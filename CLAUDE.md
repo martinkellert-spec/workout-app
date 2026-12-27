@@ -4,13 +4,16 @@ Trainings-App (PWA) für einen einzelnen Nutzer auf dem iPhone: geführtes Train
 
 Reines HTML, CSS und JavaScript (ES-Module): kein Framework, kein Build, kein `package.json`, keine Abhängigkeiten. Das soll so bleiben.
 
-> **Dieses Repo ist öffentlich, und `main` ist live.** Keine Tokens, Trainings- oder Gesundheitsdaten committen. Jeder Push auf `main` geht nach etwa einer Minute an das iPhone.
+> **Dieses Repo ist öffentlich, und `main` ist live.** Jeder Push auf `main` geht nach etwa einer Minute an das iPhone.
+>
+> **Hier liegt nur das Programm.** Alles über den Nutzer gehört ins private Repo `workout-data`: Plan, Trainings, Gesundheit, Termine, Vereinbarungen, Coach. Das gilt auch für diese Datei, Testdaten, Commit-Nachrichten und Pull Requests.
 
 ## Checkliste vor jedem Push
 
+0. **Immer:** `node tools/privat-check.mjs` ausführen. Es findet private Dateien, Trainingsdaten, Tokens und E-Mail-Adressen, aber keine persönlichen Sätze. Texte deshalb selbst gegenlesen.
 1. **App-Datei geändert** (alles, was in `sw.js` unter `FILES` steht, außer `plans/`): `VERSION` in `sw.js` **und** `APP_VERSION` in `js/app.js` auf denselben Stand erhöhen. Ohne neue `VERSION` bleibt das iPhone auf der alten Version.
 2. **Neue Datei**: in `sw.js` unter `FILES` eintragen, sonst fehlt sie offline.
-3. **`plans/mein-plan.json` geändert**: Feld `version` erhöhen, sonst übernimmt die App den Plan nicht.
+3. **Plan des Nutzers geändert**: `plan.json` in `workout-data` bearbeiten, Feld `version` erhöhen und dort auf `main` pushen. Neue Planfelder erst nutzen, wenn die App-Version live ist, die sie kennt.
 4. **Logik geändert**: Test in `tests/tests.html` ergänzen und alle Tests ausführen.
 5. **Gespeicherte Datenformate geändert**: Alte Sessions, Entwürfe und Backups müssen lesbar bleiben. Es gibt keine Migrationen.
 
@@ -43,9 +46,9 @@ Die Tests decken nur `js/logic.js` ab. Für Oberfläche, Datenbank und Sicherung
 | `js/nosleep-media.js` | Stummes Mini-Video als Ersatz für Wake Lock (NoSleep.js, MIT) |
 | `css/app.css` | Design mit CSS-Variablen, hell und dunkel nach Systemeinstellung |
 | `sw.js` | Service Worker: Offline-Cache und Updates |
-| `plans/mein-plan.json` | Aktiver Plan inkl. Regeln, Tests und Cool-downs. **Öffentlich abrufbar:** keine `history`, keine Gesundheitsangaben |
 | `plans/library.json` | Übungsbibliothek (85 Übungen) mit Muskeln und Bewegungsmustern |
 | `plans/beispiel.json` | Beispielplan |
+| `tools/privat-check.mjs` | Prüft auf Persönliches, läuft auch bei jedem Push auf GitHub |
 | `design/`, `tools/xlsx_dump.py` | Entwürfe und Hilfsskript, von der App nicht benutzt |
 
 ### So funktioniert `js/app.js`
@@ -93,18 +96,19 @@ Es gibt keinen eigenen Server. Führend sind die Daten auf dem iPhone in **Index
 
 - **Historie hängt am Übungsnamen** (`slug(name)`). Wer eine Übung umbenennt, trennt sie von ihrer Historie.
 - **Neue geheime oder gerätebezogene `meta`-Schlüssel** gehören in `LOCAL_ONLY` in `js/db.js`, sonst landen sie im Backup.
-- **Plan-Update:** Pläne mit `source: 'mine'` vergleicht `autoUpdateMyPlan()` bei jedem App-Start mit `plans/mein-plan.json`. `keepEdits()` übernimmt dabei die eigenen Änderungen. Coach-Werte (`set`) bleiben, außer der neue Plan ändert genau diesen Wert selbst.
+- **Plan-Update:** Pläne mit `source: 'mine'` vergleicht `autoUpdateMyPlan()` bei jedem App-Start mit `plan.json` im privaten Repo. Übernommen wird eine höhere `version` oder bei gleicher Version ein abweichender Inhalt. `keepEdits()` übernimmt dabei die eigenen Änderungen. Coach-Werte (`set`) bleiben, außer der neue Plan ändert genau diesen Wert selbst.
 
 ### Sicherung und Coach (privates Repo `workout-data`)
 
 | Datei | Richtung | Inhalt |
 |---|---|---|
 | `backup.json` | App schreibt | Vollständiger Export, nach den meisten Änderungen im Hintergrund |
+| `plan.json` | App liest bei jedem Start | Trainingsplan des Nutzers, Format wie in `normalizePlan()` |
 | `reviews/latest.json` | App liest, höchstens alle 3 Std. | `{ title, date, summary, text }`, `text` in einfachem Markdown |
 | `coach/inbox.json` | App liest, höchstens alle 20 Min. | `{ updatedAt, items[{ id, type, text, options?, allowText?, change? }] }` |
 
 - `type` ist `question`, `proposal` oder `message`. `change` ist `{ dayId, exKey, sets?, repsMin?, repsMax?, weight?, replace? }` und wird von `validateChange()` geprüft; unpassende Vorschläge blendet die App aus.
-- **Der Coach ist Claude**, geplant So (Wochenreview) sowie Di, Do und Sa (kurze Rückmeldung). Seine Anleitung ist `COACH.md` in `workout-data`, dort steht auch alles Persönliche.
+- Review und Inbox schreibt der Coach. Seine Anleitung (`COACH.md`) und die Projektnotizen (`PROJEKT.md`) liegen in `workout-data`. **Vor Arbeiten am Plan oder Coach dort nachlesen.**
 - `change.weight` wirkt nur, solange es für die Übung keine Historie gibt: `suggest()` rechnet sonst mit dem letzten Training.
 - Antworten des Nutzers stehen in `backup.json` unter `meta.coachAnswers`.
 - Die Sicherung ersetzt immer die ganze Datei, ohne Zusammenführen. **Zwei Geräte gleichzeitig überschreiben sich gegenseitig.** Ältere Stände stecken in der Git-Historie von `workout-data`.
@@ -115,7 +119,7 @@ Es gibt keinen eigenen Server. Führend sind die Daten auf dem iPhone in **Index
 ## Hosting und Deployment
 
 - **GitHub Pages**, Branch `main`: <https://martinkellert-spec.github.io/workout-app/>
-- Push auf `main` startet GitHubs eingebauten Pages-Workflow. Eigene Workflow-Dateien, Testumgebung und Branch-Schutz gibt es nicht. Push auf andere Branches veröffentlicht nichts.
+- Push auf `main` startet GitHubs eingebauten Pages-Workflow. Der eigene Workflow `privat-check.yml` warnt nur, er hält die Veröffentlichung nicht auf. Testumgebung und Branch-Schutz gibt es nicht. Push auf andere Branches veröffentlicht nichts.
 - **Update auf dem iPhone:** Der neue Service Worker lädt alle Dateien, dann erscheint „Neue Version verfügbar – Neu laden“. `plans/` kommt immer zuerst aus dem Netz und braucht keine neue `VERSION`.
 - **Zurückrollen:** Commit rückgängig machen, `VERSION` trotzdem weiter erhöhen, pushen.
 - Alle Pfade relativ halten, die App liegt im Unterordner `/workout-app/`.
@@ -123,7 +127,7 @@ Es gibt keinen eigenen Server. Führend sind die Daten auf dem iPhone in **Index
 
 ## Offene Baustellen
 
-Stand 27.12.2026, App 4.5.2, Plan v14. Mit ✔ markierte Punkte wurden im Browser nachgestellt, die übrigen ergeben sich aus dem Code.
+Stand App 4.6.0. Mit ✔ markierte Punkte wurden im Browser nachgestellt, die übrigen ergeben sich aus dem Code.
 
 ### Fehler
 
@@ -136,13 +140,9 @@ Stand 27.12.2026, App 4.5.2, Plan v14. Mit ✔ markierte Punkte wurden im Browse
 
 ### Datenschutz
 
-7. **Ältere Commits enthalten noch zwei importierte Trainings** (`history` in `plans/mein-plan.json`, bis Plan v13) und persönliche Hinweise. Mit dem Nutzer besprochen: Die Git-Historie wird dafür nicht umgeschrieben.
-8. **Der Token liegt unverschlüsselt in IndexedDB.** Alle Pages-Projekte desselben Kontos teilen sich die Herkunft `martinkellert-spec.github.io` und könnten ihn lesen. Er sollte deshalb nur Zugriff auf `workout-data` haben. Nach der Anleitung läuft er nach 365 Tagen ab.
+7. **Der Token liegt unverschlüsselt in IndexedDB.** Alle Pages-Projekte desselben Kontos teilen sich die Herkunft `martinkellert-spec.github.io` und könnten ihn lesen. Er sollte deshalb nur Zugriff auf `workout-data` haben. Nach der Anleitung läuft er nach 365 Tagen ab.
 
 ### Aufräumen und Doku
 
-9. **Toter Code:** `viewTrainLegacy()` mit zugehörigen Aktionen. Abschluss-Screen `#/done` und separates Cool-down `#/cooldown` sind über die Oberfläche nicht mehr erreichbar. Vor dem Löschen Punkt 2 klären.
-10. **`README.md` ist veraltet:** Es fehlen `sync.js`, Bibliothek, Tests, Cool-downs, Tempo und weitere Planfelder.
-### Termine
-
-11. **Neustart des Trainingsblocks am 4.1.2027** nach einer Pause, bis 14.2.2027. Leistungstest am 10.2.2027. Danach braucht es einen Folgeplan.
+8. **Toter Code:** `viewTrainLegacy()` mit zugehörigen Aktionen. Abschluss-Screen `#/done` und separates Cool-down `#/cooldown` sind über die Oberfläche nicht mehr erreichbar. Vor dem Löschen Punkt 2 klären.
+9. **`README.md` ist unvollständig:** In der Beschreibung des Plan-Formats fehlen Tests, Cool-downs, Tempo und weitere Felder.
