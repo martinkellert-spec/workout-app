@@ -305,6 +305,31 @@ t('Tempo-Zähler 3-1-3', () => {
   eq(L.normalizeExercise({ name: 'X' }).tempo, null);
 });
 
+// Anpassungen beim Plan-Update
+const kLib = L.normalizeLibrary({ exercises: [{ name: 'Goblet Squat', weight: 12, repsMin: 8, repsMax: 12 }, { name: 'Dips' }] });
+const kPlan = (o = {}, name = 'Split Squats') => L.normalizePlan({ days: [{ id: 'Mo', exercises: [{ name, sets: 3, repsMin: 8, repsMax: 12, weight: 12.5, weights: [7.5, 12.5, 15], ...o }] }] });
+const kSet = (set, rest = {}) => ({ Mo: { replace: {}, remove: [], add: [], ...rest, set } });
+t('Plan-Update behält Coach-Werte', () => {
+  const e = L.keepEdits(kPlan(), kSet({ 'split-squats': { sets: 2, weight: 15 } }), kPlan(), kLib);
+  eq(e.Mo.set, { 'split-squats': { sets: 2, weight: 15 } });
+  const x = L.applyEdits(kPlan(), e, kLib).days[0].exercises[0]; eq([x.sets, x.weight], [2, 15]);
+});
+t('Plan-Update: vom neuen Plan geänderter Wert gilt, der Rest bleibt', () =>
+  eq(L.keepEdits(kPlan({ sets: 4 }), kSet({ 'split-squats': { sets: 2, weight: 15 } }), kPlan(), kLib).Mo.set, { 'split-squats': { weight: 15 } }));
+t('Plan-Update: Coach-Werte getauschter Übungen bleiben, auch ohne geladene Bibliothek', () => {
+  const ed = kSet({ 'goblet-squat': { repsMax: 15 } }, { replace: { 'split-squats': 'goblet-squat' } });
+  for (const lib of [kLib, []]) eq(L.keepEdits(kPlan(), ed, kPlan(), lib), ed);
+});
+t('Plan-Update: Werte entfallener Übungen und ungültige Werte fallen weg', () => {
+  eq(L.keepEdits(kPlan({}, 'Lunges'), kSet({ 'split-squats': { sets: 2 } }), kPlan(), kLib).Mo.set, undefined);
+  eq(L.keepEdits(kPlan({ weights: [7.5, 12.5] }), kSet({ 'split-squats': { weight: 15 } }), kPlan(), kLib).Mo.set, undefined);
+  eq(L.keepEdits(kPlan(), { Di: { set: { x: { sets: 2 } } } }, kPlan(), kLib), {});
+});
+t('Plan-Update behält Tausch, Entfernen und Hinzufügen', () => {
+  const ed = { Mo: { replace: { 'split-squats': 'goblet-squat', weg: 'dips' }, remove: ['weg'], add: ['dips'] } };
+  eq(L.keepEdits(kPlan(), ed, null, kLib), { Mo: { replace: { 'split-squats': 'goblet-squat' }, remove: [], add: ['dips'] } });
+});
+
 out.insertAdjacentHTML('afterbegin', `<h2 id="summary" class="${fail ? 'fail' : 'ok'}">${pass} bestanden, ${fail} fehlgeschlagen</h2>`);
 </script>
 </body>

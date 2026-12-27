@@ -6,12 +6,12 @@ import {
   nextWeight, prevWeight, rirSummary, fmtRir, secTxt, planDayFor, sameDay, testStatus, testHistory, testDelta,
   fmtTestValue, fmtTime, insights, weekProgress, estimateMinutes, blocks, parseWarmup,
   normalizeLibrary, applyEdits, alternativesFor, fromLibrary, expandCooldown, activityFor, blockStatus,
-  buildFlow, stepPhase, testSequence, splitDeltas, dateKey, validateChange,
+  buildFlow, stepPhase, testSequence, splitDeltas, dateKey, validateChange, keepEdits,
   tempoPos,
 } from './logic.js';
 import { lineChart, barChart } from './charts.js';
 
-export const APP_VERSION = '4.5.0';
+export const APP_VERSION = '4.5.1';
 
 const $app = document.getElementById('app');
 const $tabbar = document.getElementById('tabbar');
@@ -912,7 +912,7 @@ async function customizeDay(dayId, ts) {
   await ensureLib();
   const day = effectiveDay(S.plan.days.find((d) => d.id === dayId), ts);
   const e = S.edits[dayId];
-  const edited = e && (Object.keys(e.replace || {}).length || (e.remove || []).length || (e.add || []).length);
+  const edited = e && (Object.keys(e.replace || {}).length || (e.remove || []).length || (e.add || []).length || Object.keys(e.set || {}).length);
   sheet(`<h3>Training anpassen</h3>
     <div class="list sheetlist">${day.exercises.map((x) => `<button class="item" data-s="ex" data-k="${esc(x.key)}"><div style="flex:1;min-width:0"><b>${esc(x.name)}</b>
       <div class="muted small">${x.sets} × ${x.repsMin === x.repsMax ? x.repsMin : `${x.repsMin}–${x.repsMax}`}${x.unit === 'sec' ? ' s' : ''}${x.swappedFrom ? ' · getauscht' : ''}</div></div><span class="swapico">⇄</span></button>`).join('')}</div>
@@ -1785,6 +1785,11 @@ function syncSection() {
       </div>
       <button class="btn primary" data-a="syncConnect">Verbinden</button>`;
   }
+  if (c.undecided) {
+    return `<div class="card small"><b>${esc(c.owner)}/${esc(c.repo)}</b><div style="margin-top:4px"><span class="warn">⚠ Noch nichts gesichert: Im Repo liegt schon eine Sicherung. Wähle, welche Daten gelten sollen.</span></div></div>
+      <button class="btn primary" data-a="syncChoose">Jetzt wählen</button>
+      <button class="btn ghost danger" data-a="syncOff">Verbindung trennen</button>`;
+  }
   const status = c.lastError
     ? `<span class="warn">⚠ ${esc(c.lastError)}</span>`
     : c.pending ? '⏳ Sicherung ausstehend – wird nachgeholt, sobald Internet da ist'
@@ -1793,6 +1798,24 @@ function syncSection() {
     <button class="btn primary" data-a="syncNow">Jetzt sichern</button>
     <button class="btn" data-a="syncRestore">Von GitHub wiederherstellen</button>
     <button class="btn ghost danger" data-a="syncOff">Verbindung trennen</button>`;
+}
+
+/** Im Repo liegt schon eine Sicherung: Nutzer entscheidet, welche Daten gelten. Bis dahin lädt die App nichts hoch. */
+function syncChoice() {
+  const empty = !S.sessions.some((x) => !x.imported); // aus dem Plan importierte Trainings zählen nicht als eigene Daten
+  const mine = `<button class="btn ${empty ? 'ghost danger' : 'primary'}" data-s="mine">${empty ? 'Leer neu anfangen' : 'Daten von diesem iPhone hochladen'}</button>`;
+  const theirs = `<button class="btn ${empty ? 'primary' : ''}" data-s="theirs">Sicherung aus GitHub übernehmen</button>`;
+  const upload = async () => {
+    closeSheet();
+    try { await sync.useLocal(); toast('Bei GitHub gesichert ✓'); } catch (e) { toast(e.message); }
+    S.sync = await sync.getConfig(); if (location.hash.startsWith('#/settings')) render();
+  };
+  sheet(`<h3>Im Repo liegt schon eine Sicherung</h3><p class="muted" style="text-align:center">Welche Daten sollen gelten? Bis du wählst, wird nichts hochgeladen.</p>
+    ${empty ? theirs + mine : mine + theirs}<button class="btn ghost" data-s="later">Später entscheiden</button>`, {
+    mine: () => (empty ? confirmSheet('Sicherung überschreiben?', 'Auf diesem iPhone sind keine eigenen Trainings. Die Sicherung im Repo wird trotzdem durch diesen Stand ersetzt.', 'Überschreiben', upload) : upload()),
+    theirs: () => { closeSheet(); actions.syncRestore(null, true); },
+    later: closeSheet,
+  });
 }
 
 async function readFile(input) {
@@ -1826,12 +1849,8 @@ async function setPlan(raw, opts = {}) {
       await db.setMeta('planArchive', S.planArchive);
     }
     // Eigene Anpassungen behalten, soweit die Übungen im neuen Plan noch existieren
-    const keysByDay = Object.fromEntries(plan.days.map((d) => [d.id, new Set(d.exercises.map((e) => e.key))]));
-    const kept = {};
-    for (const [dayId, e] of Object.entries(raw.edits || S.edits || {})) {
-      if (!keysByDay[dayId]) continue;
-      kept[dayId] = { replace: Object.fromEntries(Object.entries(e.replace || {}).filter(([k]) => keysByDay[dayId].has(k))), remove: (e.remove || []).filter((k) => keysByDay[dayId].has(k)), add: e.add || [] };
-    }
+    // (raw.edits: aus dem Archiv, gehören schon zu genau diesem Plan)
+    const kept = keepEdits(plan, raw.edits || S.edits, raw.edits ? plan : S.basePlan, S.lib || []);
     S.basePlan = plan; S.edits = kept;
     await persistPlan();
     let added = 0;
@@ -2145,26 +2164,14 @@ const actions = {
       const r = await sync.connect({ owner: val('syOwner'), repo: val('syRepo'), token: val('syToken') });
       S.sync = await sync.getConfig();
       if (!r.private) toast('Achtung: Das Repo ist öffentlich! Bitte auf privat stellen.');
-      if (r.hasBackup && !S.sessions.length) {
-        // Neues Gerät: vorhandene Sicherung anbieten statt sie zu überschreiben
-        render();
-        return confirmSheet('Sicherung gefunden', 'Im Repo liegt schon eine Sicherung. Jetzt auf dieses Gerät holen?', 'Wiederherstellen', () => actions.syncRestore(null, true), false);
-      }
-      if (r.hasBackup && S.sessions.length) {
-        render();
-        return sheet(`<h3>Im Repo liegt schon eine Sicherung</h3><p class="muted" style="text-align:center">Welche Daten sollen gelten?</p>
-          <button class="btn primary" data-s="mine">Daten von diesem iPhone hochladen</button>
-          <button class="btn" data-s="theirs">Sicherung aus GitHub übernehmen</button>`, {
-          mine: async () => { closeSheet(); await actions.syncNow(); },
-          theirs: () => { closeSheet(); actions.syncRestore(null, true); },
-        });
-      }
+      if (r.hasBackup) { render(); return syncChoice(); }
       await actions.syncNow();
     } catch (e) {
       a.disabled = false; a.textContent = 'Verbinden';
       sheet(`<h3>Verbindung fehlgeschlagen</h3><p class="muted" style="text-align:center">${esc(e.message)}</p><button class="btn" data-s="x">OK</button>`, { x: closeSheet });
     }
   },
+  syncChoose: () => syncChoice(),
   syncNow: async () => {
     try { await sync.push(); toast('Bei GitHub gesichert ✓'); }
     catch (e) { toast(e.message); }
@@ -2289,6 +2296,7 @@ function registerSW() {
   sync.autoRetry();
   refreshReview();
   autoUpdateMyPlan();
+  if (S.sync?.undecided && !S.draft && !S.testDraft) syncChoice();
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshReview(); });
   if ((S.draft && location.hash.startsWith('#/train')) || (S.testDraft && location.hash.startsWith('#/test'))) keepAwake(true);
 })();

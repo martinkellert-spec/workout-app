@@ -93,7 +93,7 @@ Es gibt keinen eigenen Server. Führend sind die Daten auf dem iPhone in **Index
 
 - **Historie hängt am Übungsnamen** (`slug(name)`). Wer eine Übung umbenennt, trennt sie von ihrer Historie.
 - **Neue geheime oder gerätebezogene `meta`-Schlüssel** gehören in `LOCAL_ONLY` in `js/db.js`, sonst landen sie im Backup.
-- **Plan-Update:** Pläne mit `source: 'mine'` vergleicht `autoUpdateMyPlan()` bei jedem App-Start mit `plans/mein-plan.json`.
+- **Plan-Update:** Pläne mit `source: 'mine'` vergleicht `autoUpdateMyPlan()` bei jedem App-Start mit `plans/mein-plan.json`. `keepEdits()` übernimmt dabei die eigenen Änderungen. Coach-Werte (`set`) bleiben, außer der neue Plan ändert genau diesen Wert selbst.
 
 ### Sicherung und Coach (privates Repo `workout-data`)
 
@@ -106,6 +106,8 @@ Es gibt keinen eigenen Server. Führend sind die Daten auf dem iPhone in **Index
 - `type` ist `question`, `proposal` oder `message`. `change` ist `{ dayId, exKey, sets?, repsMin?, repsMax?, weight?, replace? }` und wird von `validateChange()` geprüft; unpassende Vorschläge blendet die App aus.
 - Antworten des Nutzers stehen in `backup.json` unter `meta.coachAnswers`.
 - Die Sicherung ersetzt immer die ganze Datei, ohne Zusammenführen. **Zwei Geräte gleichzeitig überschreiben sich gegenseitig.** Ältere Stände stecken in der Git-Historie von `workout-data`.
+- **`sync.undecided`:** Findet `connect()` schon eine Sicherung im Repo, lädt die App nichts hoch, bis der Nutzer in `syncChoice()` gewählt hat (`useLocal()` oder `restore()`). Diese Sperre nicht umgehen, sonst überschreibt ein leeres Gerät die Sicherung.
+- **Nach jeder Datenänderung `backupSoon()` aufrufen, und zwar erst nach dem Speichern in IndexedDB.** Kommt während des Hochladens etwas dazu, lädt `push()` direkt noch einmal hoch.
 - Zusätzlich gibt es Export und Import als Datei unter „Mehr“.
 
 ## Hosting und Deployment
@@ -119,35 +121,28 @@ Es gibt keinen eigenen Server. Führend sind die Daten auf dem iPhone in **Index
 
 ## Offene Baustellen
 
-Stand 27.12.2026, App 4.5.0, Plan v13. Mit ✔ markierte Punkte wurden im Browser nachgestellt, die übrigen ergeben sich aus dem Code.
-
-### Datenverlust möglich
-
-1. ✔ **Leeres Gerät überschreibt die Sicherung.** `sync.connect()` setzt sofort `pending: true`. Wechselt man die App, während „Sicherung gefunden“ noch offen ist, lädt `autoRetry()` den leeren Stand hoch.
-2. ✔ **Änderung während einer laufenden Sicherung geht nicht mit hoch.** `push()` setzt danach `pending: false`, obwohl neuere Daten fehlen. Erst die nächste Änderung holt sie nach.
-3. ✔ **Plan-Update verwirft übernommene Coach-Vorschläge.** `setPlan()` behält `replace`, `remove` und `add`, aber nicht `set` (Sätze, Wdh., Gewicht). Das gilt auch beim Aktivieren archivierter Pläne.
+Stand 27.12.2026, App 4.5.1, Plan v13. Mit ✔ markierte Punkte wurden im Browser nachgestellt, die übrigen ergeben sich aus dem Code.
 
 ### Fehler
 
-4. ✔ **Start hängt bei schlechtem Netz.** `load()` wartet vor dem ersten Rendern auf `plans/library.json`, ohne Zeitlimit. Bis dahin bleibt der Bildschirm leer.
-5. ✔ **Im geführten Training fehlen Funktionen der alten Ansicht:** Notiz pro Übung, „Auf x kg reduzieren“ und „Satz hinzufügen“. Notizen zu Übungen lassen sich dadurch gar nicht mehr erfassen.
-6. ✔ **Gelöschte importierte Trainings kommen zurück**, sobald ein Plan mit `history` neu geladen wird.
-7. ✔ **„Änderungen zurücksetzen“ fehlt**, wenn ein Tag nur Coach-Anpassungen (`set`) hat.
-8. ✔ **Coach-Vorschläge für selbst hinzugefügte Übungen bleiben wirkungslos**, obwohl „Plan angepasst“ erscheint: `applyEdits()` wendet `set` vor `add` an.
-9. ✔ **Sekunden werden wie Wiederholungen gerechnet.** Farmer Carry erzeugt 1RM-Rekorde und zählt Gewicht × Sekunden ins Volumen.
-10. **Standard-Pause und Tausch „nur heute“ lösen keine Sicherung aus.**
+1. ✔ **Start hängt bei schlechtem Netz.** `load()` wartet vor dem ersten Rendern auf `plans/library.json`, ohne Zeitlimit. Bis dahin bleibt der Bildschirm leer.
+2. ✔ **Im geführten Training fehlen Funktionen der alten Ansicht:** Notiz pro Übung, „Auf x kg reduzieren“ und „Satz hinzufügen“. Notizen zu Übungen lassen sich dadurch gar nicht mehr erfassen.
+3. ✔ **Gelöschte importierte Trainings kommen zurück**, sobald ein Plan mit `history` neu geladen wird.
+4. ✔ **Coach-Vorschläge für selbst hinzugefügte Übungen bleiben wirkungslos**, obwohl „Plan angepasst“ erscheint: `applyEdits()` wendet `set` vor `add` an.
+5. ✔ **Sekunden werden wie Wiederholungen gerechnet.** Farmer Carry erzeugt 1RM-Rekorde und zählt Gewicht × Sekunden ins Volumen.
+6. **Standard-Pause und Tausch „nur heute“ lösen keine Sicherung aus.**
 
 ### Datenschutz
 
-11. **`plans/mein-plan.json` enthält unter `history` echte Trainings** und persönliche Hinweise in den Regeln. Das widerspricht `INSTALL.md` („keine Trainingsdaten“) und `README.md` (Persönliches nach `private/`). Entfernen aus der Datei reicht nicht, die Einträge bleiben in der Git-Historie. Entscheidung des Nutzers nötig.
-12. **Der Token liegt unverschlüsselt in IndexedDB.** Alle Pages-Projekte desselben Kontos teilen sich die Herkunft `martinkellert-spec.github.io` und könnten ihn lesen. Er sollte deshalb nur Zugriff auf `workout-data` haben. Nach der Anleitung läuft er nach 365 Tagen ab.
+7. **`plans/mein-plan.json` enthält unter `history` echte Trainings** und persönliche Hinweise in den Regeln. Das widerspricht `INSTALL.md` („keine Trainingsdaten“) und `README.md` (Persönliches nach `private/`). Entfernen aus der Datei reicht nicht, die Einträge bleiben in der Git-Historie. Entscheidung des Nutzers nötig.
+8. **Der Token liegt unverschlüsselt in IndexedDB.** Alle Pages-Projekte desselben Kontos teilen sich die Herkunft `martinkellert-spec.github.io` und könnten ihn lesen. Er sollte deshalb nur Zugriff auf `workout-data` haben. Nach der Anleitung läuft er nach 365 Tagen ab.
 
 ### Aufräumen und Doku
 
-13. **Toter Code:** `viewTrainLegacy()` mit zugehörigen Aktionen. Abschluss-Screen `#/done` und separates Cool-down `#/cooldown` sind über die Oberfläche nicht mehr erreichbar. Vor dem Löschen Punkt 5 klären.
-14. **`README.md` und `INSTALL.md` sind veraltet:** Es fehlen `sync.js`, Bibliothek, Tests, Cool-downs, Tempo und weitere Planfelder. `INSTALL.md` beschreibt den Plan-Import per AirDrop statt „Meinen Plan laden“.
-15. **Der Coach-Ablauf ist nicht dokumentiert.** Die App kündigt Antworten für 21 Uhr an, der Prozess, der Review und Inbox schreibt, liegt aber nicht in diesem Repo.
+9. **Toter Code:** `viewTrainLegacy()` mit zugehörigen Aktionen. Abschluss-Screen `#/done` und separates Cool-down `#/cooldown` sind über die Oberfläche nicht mehr erreichbar. Vor dem Löschen Punkt 2 klären.
+10. **`README.md` und `INSTALL.md` sind veraltet:** Es fehlen `sync.js`, Bibliothek, Tests, Cool-downs, Tempo und weitere Planfelder. `INSTALL.md` beschreibt den Plan-Import per AirDrop statt „Meinen Plan laden“.
+11. **Der Coach-Ablauf ist nicht dokumentiert.** Die App kündigt Antworten für 21 Uhr an, der Prozess, der Review und Inbox schreibt, liegt aber nicht in diesem Repo.
 
 ### Termine
 
-16. **Trainingsblock endet am 17.1.2027**, der Leistungstest ist für den 13.1.2027 vorgesehen. Danach braucht es einen Folgeplan.
+12. **Trainingsblock endet am 17.1.2027**, der Leistungstest ist für den 13.1.2027 vorgesehen. Danach braucht es einen Folgeplan.

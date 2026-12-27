@@ -5,14 +5,22 @@ import * as db from './db.js';
 const API = 'https://api.github.com';
 const FILE = 'backup.json';
 let running = null;
+let changes = 0; // zählt Datenänderungen, damit push() merkt, wenn während des Hochladens etwas dazukam
 
 export async function getConfig() {
   return (await db.getMeta('sync')) || null;
 }
-async function saveConfig(patch) {
-  const cfg = { ...((await getConfig()) || {}), ...patch };
-  await db.setMeta('sync', cfg);
-  return cfg;
+// Schreibzugriffe nacheinander ausführen, sonst überschreiben sich gleichzeitige Änderungen (z. B. pending).
+// patch darf eine Funktion sein: Sie wird erst beim Schreiben ausgewertet.
+let saving = Promise.resolve();
+function saveConfig(patch) {
+  const run = saving.then(async () => {
+    const cur = await getConfig(), p = typeof patch === 'function' ? patch() : patch;
+    if (!cur && !p.token) return; // Verbindung wurde inzwischen getrennt
+    await db.setMeta('sync', { ...(cur || {}), ...p });
+  });
+  saving = run.catch(() => {});
+  return run;
 }
 
 const headers = (token, raw = false) => ({
@@ -49,9 +57,21 @@ export async function connect({ owner, repo, token }) {
   if (!res.ok) throw new Error(await explain(res));
   const info = await res.json();
   if (info.permissions && !info.permissions.push) throw new Error('Token darf in dieses Repo nicht schreiben (Contents: Read and write).');
-  const head = await fetch(fileUrl({ owner, repo }), { headers: headers(token) });
-  await saveConfig({ owner, repo, token, pending: true, lastError: '' });
-  return { private: !!info.private, hasBackup: head.ok };
+  let head;
+  try { head = await fetch(fileUrl({ owner, repo }), { headers: headers(token), cache: 'no-store' }); }
+  catch { throw new Error('Keine Verbindung zu GitHub – bist du online?'); }
+  // Nur ein echtes 404 heißt „keine Sicherung da“. Bei anderen Fehlern nicht verbinden, sonst würde sie überschrieben.
+  if (!head.ok && head.status !== 404) throw new Error(await explain(head));
+  const hasBackup = head.ok;
+  // undecided: Im Repo liegt schon eine Sicherung → nichts hochladen, bis der Nutzer gewählt hat (useLocal oder restore)
+  await saveConfig({ owner, repo, token, undecided: hasBackup, pending: !hasBackup, lastError: '' });
+  return { private: !!info.private, hasBackup };
+}
+
+/** Entscheidung nach connect(): Die Daten dieses Geräts gelten und ersetzen die Sicherung im Repo. */
+export async function useLocal() {
+  await saveConfig({ undecided: false, pending: true });
+  return push();
 }
 
 export async function disconnect() {
@@ -60,6 +80,7 @@ export async function disconnect() {
 
 /** Merkt vor, dass gesichert werden muss, und versucht es sofort (still im Hintergrund). */
 export async function schedule() {
+  changes++; // vor dem ersten await, damit ein laufendes push() die Änderung sicher sieht
   const c = await getConfig();
   if (!c) return;
   await saveConfig({ pending: true });
@@ -70,35 +91,47 @@ export async function schedule() {
 export function push() {
   if (running) return running;
   running = (async () => {
-    const c = await getConfig();
-    if (!c) throw new Error('GitHub-Sicherung ist nicht eingerichtet.');
-    if (!navigator.onLine) throw new Error('Offline – wird automatisch nachgeholt.');
-    try {
-      const data = await db.exportAll();
-      const body = JSON.stringify(data, null, 1);
-      // aktuelle Version (sha) holen, sonst lehnt GitHub das Überschreiben ab
-      const cur = await fetch(fileUrl(c), { headers: headers(c.token), cache: 'no-store' });
-      let sha;
-      if (cur.ok) sha = (await cur.json()).sha;
-      else if (cur.status !== 404) throw new Error(await explain(cur));
-      const res = await fetch(fileUrl(c), {
-        method: 'PUT',
-        headers: { ...headers(c.token), 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: `Backup ${new Date().toLocaleString('de-DE')} · ${data.sessions.filter((s) => s.endedAt).length} Trainings`,
-          content: toBase64(body),
-          ...(sha ? { sha } : {}),
-        }),
-      });
-      if (!res.ok) throw new Error(await explain(res));
-      await saveConfig({ pending: false, lastSyncAt: Date.now(), lastError: '' });
-    } catch (e) {
-      const msg = e instanceof TypeError ? 'Keine Verbindung zu GitHub – wird automatisch nachgeholt.' : e.message;
-      await saveConfig({ lastError: msg });
-      throw new Error(msg);
-    }
+    let seen, sha;
+    do {
+      const c = await getConfig();
+      if (!c) throw new Error('GitHub-Sicherung ist nicht eingerichtet.');
+      if (c.undecided) throw new Error('Erst wählen, welche Daten gelten sollen.');
+      if (!navigator.onLine) throw new Error('Offline – wird automatisch nachgeholt.');
+      seen = changes;
+      try {
+        sha = await upload(c, sha);
+        await saveConfig(() => ({ pending: changes !== seen, lastSyncAt: Date.now(), lastError: '' }));
+      } catch (e) {
+        const msg = e instanceof TypeError ? 'Keine Verbindung zu GitHub – wird automatisch nachgeholt.' : e.message;
+        await saveConfig({ lastError: msg });
+        throw new Error(msg);
+      }
+    } while (changes !== seen); // während des Hochladens kam etwas dazu → gleich noch einmal
   })().finally(() => { running = null; });
   return running;
+}
+
+/** Aktuellen Stand als backup.json hochladen. sha = Version der Datei im Repo (falls bekannt); gibt die neue sha zurück. */
+async function upload(c, sha) {
+  const data = await db.exportAll();
+  const body = JSON.stringify(data, null, 1);
+  if (!sha) {
+    // aktuelle Version (sha) holen, sonst lehnt GitHub das Überschreiben ab
+    const cur = await fetch(fileUrl(c), { headers: headers(c.token), cache: 'no-store' });
+    if (cur.ok) sha = (await cur.json()).sha;
+    else if (cur.status !== 404) throw new Error(await explain(cur));
+  }
+  const res = await fetch(fileUrl(c), {
+    method: 'PUT',
+    headers: { ...headers(c.token), 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      message: `Backup ${new Date().toLocaleString('de-DE')} · ${data.sessions.filter((s) => s.endedAt).length} Trainings`,
+      content: toBase64(body),
+      ...(sha ? { sha } : {}),
+    }),
+  });
+  if (!res.ok) throw new Error(await explain(res));
+  return (await res.json().catch(() => null))?.content?.sha;
 }
 
 /** Lädt backup.json von GitHub und ersetzt die Daten auf diesem Gerät. */
@@ -112,13 +145,13 @@ export async function restore() {
   if (!res.ok) throw new Error(await explain(res));
   const data = await res.json();
   await db.importAll(data);
-  await saveConfig({ pending: false, lastSyncAt: Date.now(), lastError: '' });
+  await saveConfig({ undecided: false, pending: false, lastSyncAt: Date.now(), lastError: '' });
   return data.sessions.filter((s) => s.endedAt).length;
 }
 
 // Ausstehende Sicherung nachholen, sobald wieder Netz da ist / App wieder im Vordergrund
 export function autoRetry() {
-  const retry = async () => { const c = await getConfig(); if (c?.pending) push().catch(() => {}); };
+  const retry = async () => { const c = await getConfig(); if (c?.pending && !c.undecided) push().catch(() => {}); };
   window.addEventListener('online', retry);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') retry(); });
   retry();

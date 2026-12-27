@@ -568,6 +568,38 @@ export function applyEdits(plan, edits, lib) {
   };
 }
 
+/**
+ * Eigene Anpassungen in einen neuen Plan übernehmen, soweit die Übungen dort noch existieren.
+ * Werte aus "set" (Sätze, Wdh., Gewicht) bleiben, außer der neue Plan ändert genau diesen Wert selbst – dann gilt der Plan.
+ */
+export function keepEdits(plan, edits, oldPlan, lib = []) {
+  const kept = {};
+  for (const [dayId, e] of Object.entries(edits || {})) {
+    const day = plan.days.find((d) => d.id === dayId);
+    if (!day) continue;
+    const has = (k) => day.exercises.some((x) => x.key === k);
+    const k = kept[dayId] = {
+      replace: Object.fromEntries(Object.entries(e.replace || {}).filter(([key]) => has(key))),
+      remove: (e.remove || []).filter(has),
+      add: e.add || [],
+    };
+    const exercise = (p, key) => p && applyEdits(p, { [dayId]: k }, lib).days.find((d) => d.id === dayId)?.exercises.find((x) => x.key === key);
+    const set = {};
+    for (const [key, v] of Object.entries(e.set || {})) {
+      const now = exercise(plan, key), before = exercise(oldPlan, key);
+      if (!now) {
+        // getauschte/hinzugefügte Übung, deren Bibliothek gerade nicht geladen ist: nicht verlieren
+        if (Object.values(k.replace).includes(key) || k.add.includes(key)) set[key] = v;
+        continue;
+      }
+      const fields = Object.fromEntries(Object.entries(pickSet(v)).filter(([f]) => !before || before[f] === now[f]));
+      if (validateChange({ days: [{ id: dayId, exercises: [now] }] }, { dayId, exKey: key, ...fields })) set[key] = fields;
+    }
+    if (Object.keys(set).length) k.set = set;
+  }
+  return kept;
+}
+
 /** Passende Alternativen: gleiches Bewegungsmuster zuerst, dann gleiche Muskelgruppe */
 export function alternativesFor(exKey, lib, exclude = []) {
   const me = lib.find((x) => x.key === exKey);
